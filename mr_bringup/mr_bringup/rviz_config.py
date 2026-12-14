@@ -1,0 +1,83 @@
+"""
+RViz configuration generated from a scenario.
+
+RViz displays must name each topic explicitly (/tb3_1/scan, /tb3_2/scan...),
+so a fixed .rviz file cannot follow the number of robots in a scenario. This
+module writes one with, for each robot, its 3D model and its lidar scan in its
+own colour, seen from above in the shared "map" frame.
+"""
+
+from typing import List
+
+import yaml
+
+from mr_bringup.scenario import Scenario
+
+# One colour per robot (R; G; B), cycled when there are more robots.
+COLOURS = ['230; 25; 75', '60; 180; 75', '0; 130; 200', '245; 130; 48',
+           '145; 30; 180', '70; 240; 240', '240; 50; 230', '210; 245; 60']
+
+
+def _robot_displays(name: str, colour: str) -> List[dict]:
+    return [
+        {
+            'Class': 'rviz_default_plugins/RobotModel',
+            'Name': f'{name} model',
+            'Enabled': True,
+            'Description Source': 'Topic',
+            'Description Topic': {
+                'Value': f'/{name}/robot_description',
+                'Depth': 1,
+                'History Policy': 'Keep Last',
+                'Reliability Policy': 'Reliable',
+                'Durability Policy': 'Transient Local',
+            },
+            'TF Prefix': name,
+        },
+        {
+            'Class': 'rviz_default_plugins/LaserScan',
+            'Name': f'{name} scan',
+            'Enabled': True,
+            'Topic': {
+                'Value': f'/{name}/scan',
+                'Depth': 5,
+                'History Policy': 'Keep Last',
+                # Gazebo and the real lidar publish scans as "best effort".
+                'Reliability Policy': 'Best Effort',
+                'Durability Policy': 'Volatile',
+            },
+            'Style': 'Flat Squares',
+            'Size (m)': 0.03,
+            'Color Transformer': 'FlatColor',
+            'Color': colour,
+        },
+    ]
+
+
+def rviz_config(s: Scenario) -> str:
+    displays = [
+        {'Class': 'rviz_default_plugins/Grid', 'Name': 'Grid', 'Enabled': True,
+         'Cell Size': 1, 'Plane Cell Count': 10, 'Reference Frame': '<Fixed Frame>'},
+        {'Class': 'rviz_default_plugins/TF', 'Name': 'TF', 'Enabled': False,
+         'Show Names': True, 'Marker Scale': 0.3},
+    ]
+    for i, robot in enumerate(s.robots):
+        displays += _robot_displays(robot.name, COLOURS[i % len(COLOURS)])
+
+    config = {
+        'Panels': [{'Class': 'rviz_common/Displays', 'Name': 'Displays'}],
+        'Visualization Manager': {
+            'Class': '',
+            'Displays': displays,
+            'Global Options': {'Fixed Frame': 'map', 'Background Color': '48; 48; 48',
+                               'Frame Rate': 30},
+            'Tools': [{'Class': 'rviz_default_plugins/MoveCamera'},
+                      {'Class': 'rviz_default_plugins/Select'},
+                      {'Class': 'rviz_default_plugins/Measure'}],
+            'Views': {'Current': {'Class': 'rviz_default_plugins/TopDownOrtho',
+                                  'Name': 'Current View', 'Target Frame': '<Fixed Frame>',
+                                  'Scale': 100, 'X': 0, 'Y': 0}},
+        },
+        'Window Geometry': {'Width': 1200, 'Height': 800},
+    }
+    return yaml.safe_dump(config, sort_keys=False)

@@ -1,0 +1,17 @@
+# One robot goes around a single obstacle.
+# Ported from M2Project/configs/scenario_00_simple.json.
+# Units: metres and radians. The room is centred on (0, 0).
+scenario:
+  name: scenario_00_simple
+  neighbor_source: lidar        # lidar | shared | ground_truth (used by later steps)
+
+  world:
+    room: {width: 6.0, height: 6.0}
+    obstacles:
+      - {x: 0.0, y: 0.0, radius: 0.3}
+
+  robots:
+    - name: tb3_1
+      model: burger
+      start: {x: -2.0, y: 0.0, yaw: 0.0}
+      goal: {x: 2.0, y: 0.0}
