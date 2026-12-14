@@ -27,11 +27,4 @@ scenario:
       model: burger
       start: {x: -1.0, y: -1.732, yaw: 1.0472}
       goal: {x: 1.0, y: 1.732}
-    - name: tb3_4
-      model: burger
-      start: {x: 1.0, y: 1.732, yaw: -1.0472}
-      goal: {x: -1.0, y: -1.732}
-    - name: tb3_5
-      model: burger
-      start: {x: -2.0, y: 1.732, yaw: -1.0472}
-      goal: {x: -1.0, y: -1.232}
+    

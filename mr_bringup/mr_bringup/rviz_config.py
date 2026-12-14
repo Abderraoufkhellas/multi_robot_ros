@@ -4,10 +4,11 @@ RViz configuration generated from a scenario.
 RViz displays must name each topic explicitly (/tb3_1/scan, /tb3_2/scan...),
 so a fixed .rviz file cannot follow the number of robots in a scenario. This
 module writes one with, for each robot, its 3D model and its lidar scan in its
-own colour, seen from above in the shared "map" frame.
+own colour, seen from above in the shared "map" frame. With map_topic, it
+also shows that occupancy grid map (e.g. the map growing during SLAM).
 """
 
-from typing import List
+from typing import List, Optional
 
 import yaml
 
@@ -54,13 +55,33 @@ def _robot_displays(name: str, colour: str) -> List[dict]:
     ]
 
 
-def rviz_config(s: Scenario) -> str:
+def _map_display(topic: str) -> dict:
+    return {
+        'Class': 'rviz_default_plugins/Map',
+        'Name': 'Map',
+        'Enabled': True,
+        'Topic': {
+            'Value': topic,
+            'Depth': 1,
+            'History Policy': 'Keep Last',
+            'Reliability Policy': 'Reliable',
+            # Map publishers keep the last map for late subscribers ("latched").
+            'Durability Policy': 'Transient Local',
+        },
+        'Color Scheme': 'map',
+        'Alpha': 0.7,
+    }
+
+
+def rviz_config(s: Scenario, map_topic: Optional[str] = None) -> str:
     displays = [
         {'Class': 'rviz_default_plugins/Grid', 'Name': 'Grid', 'Enabled': True,
          'Cell Size': 1, 'Plane Cell Count': 10, 'Reference Frame': '<Fixed Frame>'},
         {'Class': 'rviz_default_plugins/TF', 'Name': 'TF', 'Enabled': False,
          'Show Names': True, 'Marker Scale': 0.3},
     ]
+    if map_topic:
+        displays.append(_map_display(map_topic))
     for i, robot in enumerate(s.robots):
         displays += _robot_displays(robot.name, COLOURS[i % len(COLOURS)])
 

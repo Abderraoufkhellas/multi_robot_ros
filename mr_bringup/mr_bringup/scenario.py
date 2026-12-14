@@ -12,7 +12,7 @@ Plain Python on purpose (no rclpy), so it can be unit tested without ROS.
 import math
 import os
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import List, Optional
 
 import yaml
@@ -127,6 +127,24 @@ def check_scenario(s: Scenario) -> None:
         for b in s.robots[i + 1:]:
             if math.hypot(a.x - b.x, a.y - b.y) < a.radius + b.radius:
                 raise ScenarioError(f'{a.name} and {b.name} start overlapping')
+
+
+def mapping_robot(s: Scenario, name: str = '') -> Robot:
+    """
+    The robot that draws the map with SLAM: the one called name, or the
+    first robot of the scenario. It starts at its start position but facing
+    +x (yaw 0), so the SLAM map is only shifted from the scenario's
+    coordinates, not rotated (see maps.shift_origin).
+    """
+    if not name:
+        robot = s.robots[0]
+    else:
+        matches = [r for r in s.robots if r.name == name]
+        if not matches:
+            raise ScenarioError(f'no robot named "{name}" in the scenario, '
+                                f'use one of {[r.name for r in s.robots]}')
+        robot = matches[0]
+    return replace(robot, yaw=0.0)
 
 
 def world_sdf(s: Scenario) -> str:
