@@ -1,0 +1,43 @@
+# Local controller settings (mr_control/controller_node.py), one node per robot.
+# Which controller each robot uses (mpc or orca) and its model are set per
+# robot by the launch file, from the scenario. Speed limits and radius come
+# from the robot model (mr_core/robot_models.py), not from here.
+# Every value below is also the default in mr_core; listed here to tune them.
+
+/**/controller:
+  ros__parameters:
+    use_sim_time: true
+    rate: 10.0               # Hz; the controller's dt is 1 / rate
+    goal_tolerance: 0.10     # m; one value for controller and evaluation. Not below
+                             # the localisation error (~7 cm measured with AMCL)
+    replan_distance: 0.5     # m off the global path before asking for a new one
+    static_range: 1.5        # m; lidar points farther than this are ignored
+    input_timeout: 0.5       # s; scans and neighbours older than this are ignored
+
+    mpc:
+      horizon: 15            # steps planned ahead (1.5 s at 10 Hz)
+      lookahead: 0.8         # m, carrot distance along the global path
+      margin_dynamic: 0.10   # m between robots, on top of both radii
+      margin_static: 0.10    # m from obstacle points, on top of the radius
+      max_neighbors: 6
+      max_static_points: 5
+      q_xy: 5.0              # weight: distance to the carrot
+      r_v: 0.1               # weight: speed
+      r_w: 0.1               # weight: turn rate
+      s_v: 0.1               # weight: change of speed
+      s_w: 0.1               # weight: change of turn rate
+      slack_weight: 1.0e6    # weight: violating a clearance
+      stuck_time: 1.0        # s still before the stuck recovery (turn right)
+      stuck_turn_rate: 0.3   # rad/s
+      max_iter: 500
+
+    orca:
+      lookahead: 0.5         # m, carrot distance along the global path
+      margin: 0.05           # m added to this robot's radius
+      neighbor_dist: 3.5     # m
+      max_neighbors: 10
+      time_horizon: 5.0      # s safe from neighbours
+      time_horizon_obst: 2.0 # s safe from obstacle points
+      point_angle_step: 0.1745   # rad (10 deg): one obstacle point per sector
+      point_size: 0.02       # m
+      k_w: 4.0               # turn rate per radian of heading error

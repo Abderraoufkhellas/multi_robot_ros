@@ -1,0 +1,53 @@
+# Global path planning, one planner_server per robot (replaces the old
+# sim's AStarPlanner + occupancy_grid.inflate).
+#
+# The planner_server holds two things:
+# - a GLOBAL COSTMAP: a grid like the map, but where each cell holds a cost
+#   from 0 (free) to 254 (obstacle), built from layers:
+#     static_layer    the SLAM map (walls, pillars), from /<robot>/map
+#     inflation_layer around each obstacle, a band of cost: "lethal" (253)
+#                     closer than the robot's radius (the robot's centre
+#                     there means a collision), then decreasing up to
+#                     inflation_radius, so paths keep a margin when they can.
+#   Other robots are NOT in it: the global path only avoids what never moves.
+#   Avoiding robots is the local controller's job (MPC/ORCA), as in the old sim.
+# - a PLANNER plugin, Theta*: A* on the costmap whose path may cut across
+#   cells at any angle (it checks the straight line between nodes), so it
+#   gives few, straight segments: what the old A* + straighten() did.
+#
+# Values that depend on the robot are set per robot by the launch file
+# (mr_bringup/sim.py, planning_actions): robot_base_frame, robot_radius,
+# static_layer.map_topic, inflation_layer.inflation_radius.
+#
+# "/**/x" = the node named x in any namespace (tb3_1, tb3_2...).
+
+/**/planner_server:
+  ros__parameters:
+    use_sim_time: true
+    expected_planner_frequency: 1.0    # Hz; only a warning threshold
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_theta_star_planner/ThetaStarPlanner"
+      how_many_corners: 8              # 8-connected grid (diagonals allowed)
+      w_euc_cost: 1.0                  # weight of path length
+      w_traversal_cost: 2.0            # weight of cell cost: higher keeps further from obstacles
+      allow_unknown: false             # never plan through grey (unmapped) cells
+      use_final_approach_orientation: false
+
+/**/global_costmap:
+  ros__parameters:
+    use_sim_time: true
+    global_frame: map
+    update_frequency: 1.0              # Hz; the map is static, no need for more
+    publish_frequency: 1.0             # Hz; for RViz
+    resolution: 0.05                   # same as the map
+    track_unknown_space: true          # keep "unknown" separate from "free"
+    always_send_full_costmap: true
+    transform_tolerance: 0.5
+    plugins: ["static_layer", "inflation_layer"]
+    static_layer:
+      plugin: "nav2_costmap_2d::StaticLayer"
+      map_subscribe_transient_local: true
+    inflation_layer:
+      plugin: "nav2_costmap_2d::InflationLayer"
+      cost_scaling_factor: 3.0         # how fast the cost falls with distance (Nav2 TB3 value)

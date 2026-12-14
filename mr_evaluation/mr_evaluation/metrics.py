@@ -43,3 +43,23 @@ class ErrorStats:
         n = len(self.position)
         return (sum(self.position) / n, max(self.position),
                 sum(self.heading) / n, max(self.heading))
+
+
+Point = Tuple[float, float]
+
+
+def path_length(points: List[Point]) -> float:
+    """Total length (m) of a path given as a list of (x, y)."""
+    return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+
+
+def min_clearance(points: List[Point], obstacles: List[Point]) -> float:
+    """
+    Smallest distance (m) from any path point to any obstacle point.
+
+    With obstacles given as occupied map cell centres, the result is within
+    half a cell of the distance to the obstacle's surface.
+    """
+    if not points or not obstacles:
+        return math.inf
+    return min(math.dist(p, o) for p in points for o in obstacles)

@@ -4,6 +4,9 @@ Launch building blocks for Gazebo, shared by the launch files of mr_bringup.
 - gazebo_actions: start Gazebo with a world file.
 - robot_actions: spawn one TurtleBot3 of a scenario in its namespace.
 - localization_actions: map_server + AMCL for one robot, on the shared map.
+- planning_actions: planner_server (global costmap + Theta*) for one robot.
+- neighbor_source_actions: what fills /<robot>/neighbors (scenario's neighbor_source).
+- control_actions: the local controller (MPC or ORCA) for one robot.
 
 The launch files only choose which blocks to use: sim_scenario.launch.py
 spawns every robot of a scenario, slam_mapping.launch.py only one.
@@ -13,13 +16,15 @@ import os
 from typing import List, Optional
 
 from ament_index_python.packages import get_package_share_directory
-from launch.actions import IncludeLaunchDescription
+from launch.actions import IncludeLaunchDescription, LogInfo, Shutdown
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-from mr_bringup.scenario import Robot, Scenario, robot_sdf, world_sdf
+import yaml
+
+from mr_bringup.scenario import Robot, SAFETY_MARGIN, Scenario, robot_sdf, world_sdf
 
 BRINGUP = get_package_share_directory('mr_bringup')
 TB3_GAZEBO = get_package_share_directory('turtlebot3_gazebo')
@@ -175,3 +180,97 @@ def localization_actions(robot: Robot, map_yaml: str) -> List[Node]:
             parameters=[{'use_sim_time': True, 'autostart': True,
                          'node_names': ['map_server', 'amcl']}]),
     ]
+
+
+def planner_robot_params(robot: Robot) -> dict:
+    """
+    The planner settings that depend on the robot, as a parameter file.
+
+    They must reach the global costmap, which is a second node inside the
+    planner_server process (/tb3_1/global_costmap/global_costmap). Parameters
+    given to the planner_server node directly would not reach it; a parameter
+    file passed to the process does, as its keys name each node.
+    """
+    costmap = {
+        'robot_base_frame': f'{robot.name}/base_footprint',
+        'robot_radius': robot.radius,
+        'static_layer': {'map_topic': f'/{robot.name}/map'},
+        'inflation_layer': {'inflation_radius': round(robot.radius + SAFETY_MARGIN, 3)},
+    }
+    return {f'/{robot.name}/**/global_costmap': {'ros__parameters': costmap}}
+
+
+def planning_actions(robot: Robot, tmp: str) -> List[Node]:
+    """
+    Global path planning for one robot, in its namespace (e.g. tb3_1).
+
+    - planner_server: holds the global costmap (map + inflation, see
+      config/planner.yaml) and answers the action /tb3_1/compute_path_to_pose
+      ("path from where I am to this goal") with Theta*. Publishes the last
+      path on /tb3_1/plan and the costmap on /tb3_1/global_costmap/costmap.
+    - lifecycle_manager: starts it once localisation gives map -> base_footprint.
+    """
+    robot_file = os.path.join(tmp, f'{robot.name}_planner.yaml')
+    with open(robot_file, 'w') as f:
+        yaml.safe_dump(planner_robot_params(robot), f)
+    return [
+        Node(
+            package='nav2_planner', executable='planner_server',
+            name='planner_server', namespace=robot.name, output='screen',
+            parameters=[os.path.join(BRINGUP, 'config', 'planner.yaml'), robot_file]),
+        Node(
+            package='nav2_lifecycle_manager', executable='lifecycle_manager',
+            name='lifecycle_manager_planning', namespace=robot.name, output='screen',
+            parameters=[{'use_sim_time': True, 'autostart': True,
+                         'node_names': ['planner_server']}]),
+    ]
+
+
+def stop_if_dies(what: str) -> list:
+    """
+    Stop the whole launch when this node dies, instead of running half-broken
+    (e.g. robots that never move because their controller crashed at start).
+    The node's own error is printed just above in the terminal.
+    """
+    reason = (f'STOPPING: {what} died, see its error above. A crash at start-up after a '
+              'package was added usually means this terminal was sourced before it: '
+              'open a new terminal and launch again.')
+    return [LogInfo(msg=reason), Shutdown(reason=reason)]
+
+
+def neighbor_source_actions(scenario: Scenario) -> List[Node]:
+    """
+    The nodes that fill /<robot>/neighbors, chosen by the scenario's
+    neighbor_source. The controllers only read that topic, so a source can be
+    swapped without touching them.
+
+    - ground_truth: Gazebo's true states (simulation only, the reference).
+    - lidar: the lidar tracker (step 6), not written yet.
+    - shared: poses shared between robots (later), not written yet.
+    """
+    source = scenario.neighbor_source
+    if source == 'ground_truth':
+        return [Node(
+            package='mr_perception', executable='ground_truth_neighbors',
+            name='ground_truth_neighbors', output='screen',
+            on_exit=stop_if_dies('the neighbour source'),
+            parameters=[{'use_sim_time': True,
+                         'robots': [r.name for r in scenario.robots],
+                         'radii': [r.radius for r in scenario.robots]}])]
+    raise NotImplementedError(
+        f'neighbor_source "{source}" is not implemented yet; '
+        'set "neighbor_source: ground_truth" in the scenario')
+
+
+def control_actions(robot: Robot) -> List[Node]:
+    """
+    The local controller of one robot, in its namespace (e.g. tb3_1): waits
+    for a goal on /tb3_1/goal_pose, gets a path from the planner, and drives
+    with the scenario's controller (mpc or orca). See mr_control.
+    """
+    return [Node(
+        package='mr_control', executable='controller',
+        name='controller', namespace=robot.name, output='screen',
+        on_exit=stop_if_dies(f'the controller of {robot.name}'),
+        parameters=[os.path.join(BRINGUP, 'config', 'controller.yaml'),
+                    {'controller': robot.controller, 'model': robot.model}])]

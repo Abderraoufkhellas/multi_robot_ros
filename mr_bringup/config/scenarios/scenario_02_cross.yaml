@@ -3,7 +3,7 @@
 # Units: metres and radians. The room is centred on (0, 0).
 scenario:
   name: scenario_02_cross
-  neighbor_source: lidar        # lidar | shared | ground_truth (used by later steps)
+  neighbor_source: ground_truth # ground_truth (simulation only) | lidar, shared (not yet)
   map: scenario_02_cross.yaml   # in mr_bringup/maps; made with slam_mapping.launch.py
 
   world:
@@ -18,14 +18,17 @@ scenario:
   robots:
     - name: tb3_1
       model: burger
+      controller: mpc               # mpc | orca
       start: {x: 2.0, y: 0.0, yaw: 3.1416}
       goal: {x: -2.0, y: 0.0}
     - name: tb3_2
       model: burger
+      controller: mpc               # mpc | orca
       start: {x: -1.0, y: 1.732, yaw: 5.236}
       goal: {x: 1.0, y: -1.732}
     - name: tb3_3
       model: burger
+      controller: mpc               # mpc | orca
       start: {x: -1.0, y: -1.732, yaw: 1.0472}
       goal: {x: 1.0, y: 1.732}
     

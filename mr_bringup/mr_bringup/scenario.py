@@ -17,11 +17,18 @@ from typing import List, Optional
 
 import yaml
 
-# Physical footprint radius of each TurtleBot3 model (m), used to check that
-# robots do not start inside an obstacle or another robot.
-FOOTPRINT_RADIUS = {'burger': 0.105, 'waffle': 0.21, 'waffle_pi': 0.21}
+from mr_core.robot_models import MODELS
+
+# Footprint radius of each TurtleBot3 model (m), from mr_core.robot_models,
+# used to check that robots do not start inside an obstacle or another robot.
+FOOTPRINT_RADIUS = {name: model.radius for name, model in MODELS.items()}
+
+# Extra clearance (m) the global planner tries to keep from obstacles, on top
+# of the robot's radius (same rule as the old sim: radius + safety_margin).
+SAFETY_MARGIN = 0.15
 
 NEIGHBOR_SOURCES = ('lidar', 'shared', 'ground_truth')
+CONTROLLERS = ('mpc', 'orca')
 
 
 @dataclass
@@ -49,6 +56,7 @@ class Robot:
     yaw: float
     goal_x: float
     goal_y: float
+    controller: str = 'mpc'     # local controller: one of CONTROLLERS
 
     @property
     def radius(self) -> float:
@@ -90,7 +98,8 @@ def load_scenario(path: str) -> Scenario:
         robots.append(Robot(
             name=r['name'], model=r.get('model', 'burger'),
             x=float(start['x']), y=float(start['y']), yaw=float(start.get('yaw', 0.0)),
-            goal_x=float(goal['x']), goal_y=float(goal['y'])))
+            goal_x=float(goal['x']), goal_y=float(goal['y']),
+            controller=r.get('controller', 'mpc')))
 
     scenario = Scenario(
         name=s.get('name', os.path.splitext(os.path.basename(path))[0]),
@@ -116,6 +125,9 @@ def check_scenario(s: Scenario) -> None:
         if r.model not in FOOTPRINT_RADIUS:
             raise ScenarioError(f'{r.name}: unknown model "{r.model}", '
                                 f'use one of {list(FOOTPRINT_RADIUS)}')
+        if r.controller not in CONTROLLERS:
+            raise ScenarioError(f'{r.name}: unknown controller "{r.controller}", '
+                                f'use one of {CONTROLLERS}')
         if s.room is not None:
             for px, py, what in ((r.x, r.y, 'start'), (r.goal_x, r.goal_y, 'goal')):
                 if (abs(px) > s.room.width / 2 - r.radius

@@ -25,6 +25,7 @@ setup(
     entry_points={
         'console_scripts': [
             'localization_check = mr_evaluation.localization_check:main',
+            'path_check = mr_evaluation.path_check:main',
         ],
     },
 )

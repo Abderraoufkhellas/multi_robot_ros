@@ -7,6 +7,8 @@ module writes one with, for each robot, its 3D model and its lidar scan in its
 own colour, seen from above in the shared "map" frame. With map_topic, it
 also shows that occupancy grid map (e.g. the map growing during SLAM). With
 particles, each robot's AMCL particle cloud (its guesses of its own pose).
+With planning, each robot's global path and local plan (the MPC's predicted
+trajectory), and the first robot's global costmap.
 """
 
 from typing import List, Optional
@@ -72,10 +74,29 @@ def _particles_display(name: str, colour: str) -> dict:
     }
 
 
-def _map_display(topic: str) -> dict:
+def _path_display(name: str, colour: str, topic: str = 'plan', width: float = 0.03) -> dict:
+    return {
+        'Class': 'rviz_default_plugins/Path',
+        'Name': f'{name} {topic}',
+        'Enabled': True,
+        'Topic': {
+            'Value': f'/{name}/{topic}',
+            'Depth': 1,
+            'History Policy': 'Keep Last',
+            'Reliability Policy': 'Reliable',
+            'Durability Policy': 'Volatile',
+        },
+        'Line Style': 'Billboards',
+        'Line Width': width,
+        'Color': colour,
+    }
+
+
+def _map_display(topic: str, name: str = 'Map', scheme: str = 'map',
+                 alpha: float = 0.7) -> dict:
     return {
         'Class': 'rviz_default_plugins/Map',
-        'Name': 'Map',
+        'Name': name,
         'Enabled': True,
         'Topic': {
             'Value': topic,
@@ -85,12 +106,13 @@ def _map_display(topic: str) -> dict:
             # Map publishers keep the last map for late subscribers ("latched").
             'Durability Policy': 'Transient Local',
         },
-        'Color Scheme': 'map',
-        'Alpha': 0.7,
+        'Color Scheme': scheme,
+        'Alpha': alpha,
     }
 
 
-def rviz_config(s: Scenario, map_topic: Optional[str] = None, particles: bool = False) -> str:
+def rviz_config(s: Scenario, map_topic: Optional[str] = None, particles: bool = False,
+                planning: bool = False) -> str:
     displays = [
         {'Class': 'rviz_default_plugins/Grid', 'Name': 'Grid', 'Enabled': True,
          'Cell Size': 1, 'Plane Cell Count': 10, 'Reference Frame': '<Fixed Frame>'},
@@ -99,11 +121,20 @@ def rviz_config(s: Scenario, map_topic: Optional[str] = None, particles: bool = 
     ]
     if map_topic:
         displays.append(_map_display(map_topic))
+    if planning:
+        # Cost colours: purple/blue bands = inflation, cyan = lethal (robot centre forbidden).
+        displays.append(_map_display(f'/{s.robots[0].name}/global_costmap/costmap',
+                                     name=f'{s.robots[0].name} global costmap',
+                                     scheme='costmap', alpha=0.4))
     for i, robot in enumerate(s.robots):
         colour = COLOURS[i % len(COLOURS)]
         displays += _robot_displays(robot.name, colour)
         if particles:
             displays.append(_particles_display(robot.name, colour))
+        if planning:
+            displays.append(_path_display(robot.name, colour))
+            # The MPC's predicted trajectory (empty for ORCA).
+            displays.append(_path_display(robot.name, colour, 'local_plan', 0.06))
 
     config = {
         'Panels': [{'Class': 'rviz_common/Displays', 'Name': 'Displays'}],

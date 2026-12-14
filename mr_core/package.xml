@@ -7,6 +7,11 @@
   <maintainer email="khellas.abderraouf@gmail.com">abderraouf</maintainer>
   <license>Apache-2.0</license>
 
+  <exec_depend>python3-numpy</exec_depend>
+  <!-- Not in apt/rosdep: install with pip for the system Python, see README.
+       casadi (MPC): pip3 install --user casadi
+       rvo2 (ORCA):  built from https://github.com/sybrenstuvel/Python-RVO2 -->
+
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>
   <test_depend>ament_pep257</test_depend>
