@@ -56,3 +56,18 @@ def test_rviz_shows_map_only_when_asked(scenario):
         return [d['Class'] for d in yaml.safe_load(text)['Visualization Manager']['Displays']]
     assert 'rviz_default_plugins/Map' not in classes(rviz_config(scenario))
     assert 'rviz_default_plugins/Map' in classes(rviz_config(scenario, map_topic='/map'))
+
+
+def test_map_key_is_read(tmp_path):
+    path = tmp_path / 'with_map.yaml'
+    path.write_text(TWO_ROBOTS.replace('scenario:\n', 'scenario:\n  map: room.yaml\n'))
+    assert load_scenario(str(path)).map_file == 'room.yaml'
+
+
+def test_rviz_shows_particles_per_robot_only_when_asked(scenario):
+    def particle_topics(text):
+        return [d['Topic']['Value'] for d in yaml.safe_load(text)['Visualization Manager']
+                ['Displays'] if d['Class'] == 'nav2_rviz_plugins/ParticleCloud']
+    assert particle_topics(rviz_config(scenario)) == []
+    assert particle_topics(rviz_config(scenario, particles=True)) == [
+        '/tb3_1/particle_cloud', '/tb3_2/particle_cloud']

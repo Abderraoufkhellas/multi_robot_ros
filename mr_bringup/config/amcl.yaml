@@ -1,0 +1,73 @@
+# AMCL settings: each robot localises itself on the shared map.
+# Based on turtlebot3_navigation2/param/burger.yaml (Humble); burger and waffle
+# use the same values. Only the commented values differ from it.
+#
+# Not set here, because they depend on the robot's name, and given by the
+# launch file (mr_bringup/sim.py, localization_actions):
+#   base_frame_id (tb3_1/base_footprint), odom_frame_id (tb3_1/odom),
+#   initial_pose (the scenario start pose).
+# Topics are relative ("scan", "map"), so in namespace tb3_1 they become
+# /tb3_1/scan and /tb3_1/map.
+#
+# How AMCL works, in short: it keeps 500 to 2000 guesses ("particles") of the
+# robot's pose. When the robot moves, every particle moves by the odometry plus
+# some noise (alpha1-5 = how much the odometry is trusted). Then each particle
+# is scored by how well the scan fits the map from its pose (the z_* and
+# sigma_hit values) and particles are redrawn in proportion to their score.
+# The particles gather around the true pose; their mean is the estimate.
+
+# "/**/amcl" = the node named amcl in any namespace (/tb3_1/amcl, /tb3_2/amcl...).
+/**/amcl:
+  ros__parameters:
+    use_sim_time: true
+
+    # --- Motion model: how much the wheel odometry is trusted ---
+    robot_model_type: "nav2_amcl::DifferentialMotionModel"
+    alpha1: 0.2      # rotation noise caused by rotation
+    alpha2: 0.2      # rotation noise caused by translation
+    alpha3: 0.2      # translation noise caused by translation
+    alpha4: 0.2      # translation noise caused by rotation
+    alpha5: 0.2      # (only for omnidirectional robots)
+
+    # --- Sensor model: how a scan is scored against the map ---
+    laser_model_type: "likelihood_field"
+    max_beams: 60            # scan points used per update (of the 360)
+    laser_min_range: 0.12    # default -1 (use the scan's own limit); LDS lidar minimum
+    laser_max_range: 3.5     # default 100.0; LDS lidar maximum, beyond it readings are not reliable
+    laser_likelihood_max_dist: 2.0
+    sigma_hit: 0.2
+    z_hit: 0.5       # share of readings expected to hit what the map shows
+    z_rand: 0.5      # share expected to be "junk": people, OTHER ROBOTS, noise
+    z_max: 0.05
+    z_short: 0.05
+    lambda_short: 0.1
+    do_beamskip: false
+    beam_skip_distance: 0.5
+    beam_skip_error_threshold: 0.9
+    beam_skip_threshold: 0.3
+
+    # --- Particle filter ---
+    min_particles: 500
+    max_particles: 2000
+    pf_err: 0.05
+    pf_z: 0.99
+    resample_interval: 1
+    recovery_alpha_fast: 0.0
+    recovery_alpha_slow: 0.0
+
+    # --- When to update: only after moving this much ---
+    update_min_d: 0.25       # m
+    update_min_a: 0.2        # rad
+
+    # --- Frames, topics, output ---
+    global_frame_id: "map"   # shared by the whole fleet
+    tf_broadcast: true       # publish map -> <robot>/odom
+    transform_tolerance: 0.5
+    save_pose_rate: 0.5
+    scan_topic: scan
+    map_topic: map
+    first_map_only: false
+
+    # Start from the scenario start pose (the launch file sets initial_pose).
+    set_initial_pose: true   # default false (wait for a pose clicked in RViz)
+    always_reset_initial_pose: false

@@ -4,6 +4,7 @@
 scenario:
   name: scenario_02_cross
   neighbor_source: lidar        # lidar | shared | ground_truth (used by later steps)
+  map: scenario_02_cross.yaml   # in mr_bringup/maps; made with slam_mapping.launch.py
 
   world:
     room: {width: 6.0, height: 6.0}

@@ -63,6 +63,7 @@ class Scenario:
     world_file: Optional[str] = None     # set when an existing .world is used
     obstacles: List[Obstacle] = field(default_factory=list)
     neighbor_source: str = 'lidar'
+    map_file: Optional[str] = None       # map .yaml for localisation (see sim.find_map)
 
 
 class ScenarioError(ValueError):
@@ -94,7 +95,8 @@ def load_scenario(path: str) -> Scenario:
     scenario = Scenario(
         name=s.get('name', os.path.splitext(os.path.basename(path))[0]),
         robots=robots, room=room, world_file=world_file, obstacles=obstacles,
-        neighbor_source=s.get('neighbor_source', 'lidar'))
+        neighbor_source=s.get('neighbor_source', 'lidar'),
+        map_file=s.get('map'))
     check_scenario(scenario)
     return scenario
 
@@ -148,7 +150,7 @@ def mapping_robot(s: Scenario, name: str = '') -> Robot:
 
 
 def world_sdf(s: Scenario) -> str:
-    """SDF world: ground, light, physics, the room walls and the cylinder obstacles."""
+    """SDF world: ground, light, physics, true-pose publisher, room walls and obstacles."""
     models = []
     if s.room is not None:
         w, h = s.room.width, s.room.height
@@ -191,6 +193,12 @@ def world_sdf(s: Scenario) -> str:
           <contact_surface_layer>0.01</contact_surface_layer></constraints>
       </ode>
     </physics>
+    <!-- Publishes every model's TRUE pose on /gazebo/model_states. For
+         evaluation only (mr_evaluation): controllers must never use it. -->
+    <plugin name="gazebo_ros_state" filename="libgazebo_ros_state.so">
+      <ros><namespace>/gazebo</namespace></ros>
+      <update_rate>20.0</update_rate>
+    </plugin>
 {''.join(models)}  </world>
 </sdf>
 """

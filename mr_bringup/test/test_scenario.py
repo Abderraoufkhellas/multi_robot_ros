@@ -44,6 +44,9 @@ def test_world_has_walls_and_obstacles(tmp_path):
     s = load_scenario(write(tmp_path, ONE_ROBOT.replace('X', '-1.5')))
     names = [m.get('name') for m in ET.fromstring(world_sdf(s).split('\n', 1)[1]).iter('model')]
     assert names == ['wall_north', 'wall_south', 'wall_east', 'wall_west', 'obstacle_0']
+    world = ET.fromstring(world_sdf(s).split('\n', 1)[1])
+    plugins = [p.get('filename') for p in world.iter('plugin')]
+    assert plugins == ['libgazebo_ros_state.so']        # true poses, for evaluation only
 
 
 def test_robot_inside_obstacle_is_refused(tmp_path):

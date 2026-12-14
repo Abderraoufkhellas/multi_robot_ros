@@ -5,7 +5,8 @@ RViz displays must name each topic explicitly (/tb3_1/scan, /tb3_2/scan...),
 so a fixed .rviz file cannot follow the number of robots in a scenario. This
 module writes one with, for each robot, its 3D model and its lidar scan in its
 own colour, seen from above in the shared "map" frame. With map_topic, it
-also shows that occupancy grid map (e.g. the map growing during SLAM).
+also shows that occupancy grid map (e.g. the map growing during SLAM). With
+particles, each robot's AMCL particle cloud (its guesses of its own pose).
 """
 
 from typing import List, Optional
@@ -55,6 +56,22 @@ def _robot_displays(name: str, colour: str) -> List[dict]:
     ]
 
 
+def _particles_display(name: str, colour: str) -> dict:
+    return {
+        'Class': 'nav2_rviz_plugins/ParticleCloud',
+        'Name': f'{name} AMCL particles',
+        'Enabled': True,
+        'Topic': {
+            'Value': f'/{name}/particle_cloud',
+            'Depth': 5,
+            'History Policy': 'Keep Last',
+            'Reliability Policy': 'Best Effort',
+            'Durability Policy': 'Volatile',
+        },
+        'Color': colour,
+    }
+
+
 def _map_display(topic: str) -> dict:
     return {
         'Class': 'rviz_default_plugins/Map',
@@ -73,7 +90,7 @@ def _map_display(topic: str) -> dict:
     }
 
 
-def rviz_config(s: Scenario, map_topic: Optional[str] = None) -> str:
+def rviz_config(s: Scenario, map_topic: Optional[str] = None, particles: bool = False) -> str:
     displays = [
         {'Class': 'rviz_default_plugins/Grid', 'Name': 'Grid', 'Enabled': True,
          'Cell Size': 1, 'Plane Cell Count': 10, 'Reference Frame': '<Fixed Frame>'},
@@ -83,7 +100,10 @@ def rviz_config(s: Scenario, map_topic: Optional[str] = None) -> str:
     if map_topic:
         displays.append(_map_display(map_topic))
     for i, robot in enumerate(s.robots):
-        displays += _robot_displays(robot.name, COLOURS[i % len(COLOURS)])
+        colour = COLOURS[i % len(COLOURS)]
+        displays += _robot_displays(robot.name, colour)
+        if particles:
+            displays.append(_particles_display(robot.name, colour))
 
     config = {
         'Panels': [{'Class': 'rviz_common/Displays', 'Name': 'Displays'}],
