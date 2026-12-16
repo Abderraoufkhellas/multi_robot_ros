@@ -2,7 +2,6 @@
 Save the SLAM map of a scenario, in the scenario's coordinates.
 
     ros2 run mr_bringup save_map scenario_02_cross
-    ros2 run mr_bringup save_map scenario_02_cross --out ~/some/folder
 
 A saved map is two files: <name>.pgm, a grey image of the grid (white free,
 black occupied, grey unknown), and <name>.yaml, which says how to read it:
@@ -16,7 +15,6 @@ the room is only shifted by the start position: adding that position to
 world, the scenario starts and goals.
 """
 
-import argparse
 import os
 import subprocess
 import sys
@@ -28,9 +26,7 @@ from mr_bringup.scenario import load_scenario, mapping_robot
 
 def shift_origin(map_info: dict, dx: float, dy: float) -> dict:
     """Map metadata (a map .yaml loaded as a dict) moved by (dx, dy) metres."""
-    x, y, yaw = map_info['origin']
-    if abs(yaw) > 1e-9:
-        raise ValueError('only maps with origin yaw 0 can be shifted')
+    x, y, _ = map_info['origin']
     shifted = dict(map_info)
     shifted['origin'] = [round(x + dx, 6), round(y + dy, 6), 0.0]
     return shifted
@@ -45,37 +41,20 @@ def source_maps_dir() -> str:
     """
     from ament_index_python.packages import get_package_share_directory
     installed = os.path.join(get_package_share_directory('mr_bringup'), 'package.xml')
-    if not os.path.islink(installed):
-        raise RuntimeError('cannot find the source folder (package not built with '
-                           '--symlink-install): give the folder with --out')
     return os.path.join(os.path.dirname(os.path.realpath(installed)), 'maps')
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('scenario', help='scenario name or .yaml path, as given to the launch')
-    parser.add_argument('--robot', default='', help='robot that mapped (default: the first)')
-    parser.add_argument('--name', default='', help='map file name (default: the scenario name)')
-    parser.add_argument('--out', default='', help='folder (default: mr_bringup/maps in src)')
-    args = parser.parse_args(argv)
-
+def main():
     from mr_bringup.sim import find_scenario
-    scenario = load_scenario(find_scenario(args.scenario))
-    robot = mapping_robot(scenario, args.robot)
-    out = os.path.expanduser(args.out) if args.out else source_maps_dir()
-    os.makedirs(out, exist_ok=True)
-    base = os.path.join(out, args.name or scenario.name)
+    scenario = load_scenario(find_scenario(sys.argv[1]))
+    robot = mapping_robot(scenario)
+    base = os.path.join(source_maps_dir(), scenario.name)
 
     # map_saver_cli takes one map from /map and writes base.pgm and base.yaml.
-    result = subprocess.run(
-        ['ros2', 'run', 'nav2_map_server', 'map_saver_cli', '-f', base,
-         '--ros-args', '-p', 'use_sim_time:=true'])
-    if result.returncode != 0 or not os.path.isfile(base + '.yaml'):
-        sys.exit('map_saver_cli failed: is slam_mapping.launch.py running?')
-
+    subprocess.run(['ros2', 'run', 'nav2_map_server', 'map_saver_cli', '-f', base,
+                    '--ros-args', '-p', 'use_sim_time:=true'])
     with open(base + '.yaml') as f:
-        info = yaml.safe_load(f)
-    info = shift_origin(info, robot.x, robot.y)
+        info = shift_origin(yaml.safe_load(f), robot.x, robot.y)
     with open(base + '.yaml', 'w') as f:
         f.write(f'# SLAM map of {scenario.name}, mapped by {robot.name}. Origin shifted by '
                 f'its start ({robot.x}, {robot.y}) to the scenario coordinates.\n')

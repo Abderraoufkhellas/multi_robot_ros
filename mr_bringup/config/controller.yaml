@@ -1,7 +1,7 @@
 # Local controller settings (mr_control/controller_node.py), one node per robot.
-# Which controller each robot uses (mpc or orca) and its model are set per
-# robot by the launch file, from the scenario. Speed limits and radius come
-# from the robot model (mr_core/robot_models.py), not from here.
+# Which controller each robot uses (mpc or orca) is set per robot by the launch
+# file, from the scenario. The burger's speed limits and radius are in
+# mr_core/burger.py, not here.
 # Every value below is also the default in mr_core; listed here to tune them.
 
 /**/controller:
@@ -12,7 +12,6 @@
                              # the localisation error (~7 cm measured with AMCL)
     replan_distance: 0.5     # m off the global path before asking for a new one
     static_range: 1.5        # m; lidar points farther than this are ignored
-    input_timeout: 0.5       # s; scans and neighbours older than this are ignored
 
     mpc:
       horizon: 15            # steps planned ahead (1.5 s at 10 Hz)

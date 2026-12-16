@@ -63,7 +63,7 @@ ros2 launch mr_bringup sim_scenario.launch.py scenario:=scenario_02_cross   # Ga
 ros2 run mr_bringup send_goals scenario_02_cross                            # all robots start together
 ```
 
-For each robot this runs its Gazebo model, localisation on the scenario's map (map_server + AMCL), its global planner (Nav2 planner_server, Theta*) and its controller (MPC or ORCA, chosen per robot in the scenario). A scenario without a map only spawns the robots.
+All robots are TurtleBot3 burgers. For each robot this runs its Gazebo model, localisation on the scenario's map (map_server + AMCL), its global planner (Nav2 planner_server, Theta*) and its controller (MPC or ORCA, chosen per robot in the scenario). The scenario's map must exist in `mr_bringup/maps` (see below).
 
 Useful checks while a scenario runs:
 
@@ -87,7 +87,7 @@ Each folder below is installed to `share/mr_bringup/`, keeping its sub-folders.
 ```
 launch/            sim_scenario.launch.py, slam_mapping.launch.py
 config/            amcl.yaml, planner.yaml, controller.yaml, slam_toolbox_mapping.yaml
-config/scenarios/  Scenarios: world, map, neighbour source, robots (model, controller, start, goal)
+config/scenarios/  Scenarios: room, map, neighbour source, robots (controller, start, goal)
 maps/              Maps used for localisation and global planning (made with SLAM)
 mr_bringup/        Python helpers: scenario loading, launch building blocks, RViz config, tools
 ```

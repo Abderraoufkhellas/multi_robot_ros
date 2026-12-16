@@ -17,18 +17,22 @@ scenario:
 
   robots:
     - name: tb3_1
-      model: burger
       controller: mpc               # mpc | orca
       start: {x: 2.0, y: 0.0, yaw: 3.1416}
       goal: {x: -2.0, y: 0.0}
     - name: tb3_2
-      model: burger
       controller: mpc               # mpc | orca
       start: {x: -1.0, y: 1.732, yaw: 5.236}
       goal: {x: 1.0, y: -1.732}
     - name: tb3_3
-      model: burger
       controller: mpc               # mpc | orca
       start: {x: -1.0, y: -1.732, yaw: 1.0472}
       goal: {x: 1.0, y: 1.732}
-    
+    - name: tb3_4
+      controller: mpc               # mpc | orca
+      start: {x: 1.0, y: 1.732, yaw: -1.0472}
+      goal: {x: -1.0, y: -1.732}
+    - name: tb3_5
+      controller: mpc               # mpc | orca
+      start: {x: -2.0, y: 1.732, yaw: -1.0472}
+      goal: {x: -1.0, y: -1.232}

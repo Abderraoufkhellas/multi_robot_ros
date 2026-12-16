@@ -10,8 +10,8 @@ and, once the whole room is drawn, save the map (in a third terminal):
 
 What runs:
 - Gazebo with the scenario's world and only ONE robot (the first of the
-  scenario, or the one named by robot:=). Other robots would be drawn into the
-  map as walls, and the map must hold only what never moves.
+  scenario). Other robots would be drawn into the map as walls, and the map
+  must hold only what never moves.
 - slam_toolbox: reads /tb3_1/scan and /tb3_1/odom, builds the map on /map, and
   publishes map -> tb3_1/odom (where the robot is in the map being built).
 - RViz showing the map as it grows.
@@ -22,7 +22,6 @@ room shifted by the start position, without rotation; save_map undoes that
 shift, so the saved map uses the scenario's coordinates.
 """
 
-import dataclasses
 import os
 import shutil
 import tempfile
@@ -41,14 +40,13 @@ from mr_bringup.sim import BRINGUP, find_scenario, gazebo_actions, robot_actions
 
 def launch_setup(context):
     scenario = load_scenario(find_scenario(LaunchConfiguration('scenario').perform(context)))
-    robot = mapping_robot(scenario, LaunchConfiguration('robot').perform(context))
+    robot = mapping_robot(scenario)
 
     tmp = tempfile.mkdtemp(prefix=f'mr_slam_{scenario.name}_')
     actions = [RegisterEventHandler(OnShutdown(
         on_shutdown=lambda event, ctx: shutil.rmtree(tmp, ignore_errors=True)))]
     actions += gazebo_actions(world_path(scenario, tmp))
-    # slam_toolbox publishes map -> odom, so no fixed transform here.
-    actions += robot_actions(robot, tmp, map_to_odom=False)
+    actions += robot_actions(robot, tmp)      # slam_toolbox publishes map -> odom
 
     actions.append(Node(
         package='slam_toolbox', executable='async_slam_toolbox_node',
@@ -63,7 +61,7 @@ def launch_setup(context):
 
     rviz_path = os.path.join(tmp, 'slam.rviz')
     with open(rviz_path, 'w') as f:
-        f.write(rviz_config(dataclasses.replace(scenario, robots=[robot]), map_topic='/map'))
+        f.write(rviz_config([robot.name], map_topic='/map'))
     actions.append(Node(
         package='rviz2', executable='rviz2', name='rviz2', output='log',
         arguments=['-d', rviz_path], parameters=[{'use_sim_time': True}],
@@ -77,9 +75,6 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'scenario', default_value='scenario_02_cross',
             description='Scenario name (in config/scenarios) or path to a .yaml'),
-        DeclareLaunchArgument(
-            'robot', default_value='',
-            description='Name of the robot that maps (default: the first of the scenario)'),
         DeclareLaunchArgument('gui', default_value='true',
                               description='Open the Gazebo window'),
         DeclareLaunchArgument('rviz', default_value='true',

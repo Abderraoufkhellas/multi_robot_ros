@@ -11,6 +11,7 @@ the few they need (MPC: the closest ones, ORCA: one per direction).
 import math
 from typing import List, Sequence
 
+from mr_core.burger import RADIUS
 from mr_core.types import Neighbor, Point
 
 
@@ -35,9 +36,9 @@ def scan_to_points(ranges: Sequence[float], angle_min: float, angle_increment: f
 
 def remove_neighbor_points(points: List[Point], neighbors: List[Neighbor],
                            margin: float = 0.1) -> List[Point]:
-    """Points farther than radius + margin from every neighbour."""
+    """Points farther than the burger's radius + margin from every neighbour."""
     return [p for p in points
-            if all(math.hypot(p[0] - n.x, p[1] - n.y) > n.radius + margin for n in neighbors)]
+            if all(math.hypot(p[0] - n.x, p[1] - n.y) > RADIUS + margin for n in neighbors)]
 
 
 def closest_points(points: List[Point], x: float, y: float, count: int) -> List[Point]:

@@ -5,25 +5,24 @@ import math
 import numpy as np
 import pytest
 
+from mr_core.burger import RADIUS, saturate
 from mr_core.controller import make_controller
 from mr_core.path import lookahead_point
 from mr_core.prediction import predict
-from mr_core.robot_models import MODELS
 from mr_core.scan import (closest_points, one_point_per_direction, remove_neighbor_points,
                           scan_to_points)
 from mr_core.types import Neighbor, RobotState, Twist
 
-BURGER = MODELS['burger']
 DT = 0.1
 
 
 # --- helpers ---------------------------------------------------------------
 
 def test_saturate_keeps_turning_arc():
-    cmd = BURGER.saturate(Twist(0.22, 2.0))          # right wheel would be too fast
+    cmd = saturate(Twist(0.22, 2.0))                 # right wheel would be too fast
     assert max(abs(cmd.v + cmd.w * 0.08), abs(cmd.v - cmd.w * 0.08)) == pytest.approx(0.22)
     assert cmd.v / cmd.w == pytest.approx(0.22 / 2.0)   # same arc radius
-    assert BURGER.saturate(Twist(-0.1, 0.0)).v == 0.0   # no reverse by default
+    assert saturate(Twist(-0.1, 0.0)).v == 0.0       # no reverse
 
 
 def test_lookahead_walks_along_the_path():
@@ -52,7 +51,7 @@ def test_scan_points_and_filters():
     pts = scan_to_points([2.0, 1.0, float('inf')], -math.pi / 2, math.pi / 2, 0.12, 3.5,
                          1.0, 0.0, math.pi / 2, max_distance=3.0)
     np.testing.assert_allclose(pts, [(3.0, 0.0), (1.0, 1.0)], atol=1e-9)
-    assert remove_neighbor_points(pts, [Neighbor('n', 1.0, 1.05, radius=0.1)]) == [pts[0]]
+    assert remove_neighbor_points(pts, [Neighbor('n', 1.0, 1.05)]) == [pts[0]]
     assert closest_points(pts, 1.0, 0.0, 1) == [pts[1]]
     wall = [(2.0, y / 100) for y in range(-50, 51)]       # 101 points on a wall
     assert 3 <= len(one_point_per_direction(wall, 0.0, 0.0, math.radians(10))) <= 4
@@ -68,8 +67,7 @@ def step(state: RobotState, cmd: Twist) -> RobotState:
 
 
 def as_neighbor(name: str, s: RobotState) -> Neighbor:
-    return Neighbor(name, s.x, s.y, s.v * math.cos(s.theta), s.v * math.sin(s.theta),
-                    s.w, BURGER.radius)
+    return Neighbor(name, s.x, s.y, s.v * math.cos(s.theta), s.v * math.sin(s.theta), s.w)
 
 
 def run(controllers, starts, goals, obstacles=(), seconds=40.0, tolerance=0.10):
@@ -99,7 +97,7 @@ def run(controllers, starts, goals, obstacles=(), seconds=40.0, tolerance=0.10):
 
 @pytest.mark.parametrize('name', ['mpc', 'orca'])
 def test_single_robot_reaches_goal(name):
-    ctrl = make_controller(name, BURGER, DT, {})
+    ctrl = make_controller(name, DT, {})
     (final,), _, slowest = run([ctrl], [RobotState(0.0, 0.0, math.pi / 2)], [(1.5, 0.5)])
     assert math.dist((final.x, final.y), (1.5, 0.5)) < 0.10
     assert slowest < 0.5           # loose: CI machines are slow; see the ROS logs for real times
@@ -107,17 +105,17 @@ def test_single_robot_reaches_goal(name):
 
 @pytest.mark.parametrize('name', ['mpc', 'orca'])
 def test_two_robots_swap_without_collision(name):
-    ctrls = [make_controller(name, BURGER, DT, {}) for _ in range(2)]
+    ctrls = [make_controller(name, DT, {}) for _ in range(2)]
     starts = [RobotState(-1.5, 0.0, 0.0), RobotState(1.5, 0.02, math.pi)]
     goals = [(1.5, 0.0), (-1.5, 0.0)]
     finals, min_gap, _ = run(ctrls, starts, goals, seconds=60.0)
-    assert min_gap > 2 * BURGER.radius                   # never touched
+    assert min_gap > 2 * RADIUS                   # never touched
     for s, g in zip(finals, goals):
         assert math.dist((s.x, s.y), g) < 0.10
 
 
 def test_mpc_keeps_clear_of_obstacle_points():
-    ctrl = make_controller('mpc', BURGER, DT, {})
+    ctrl = make_controller('mpc', DT, {})
     # A post of obstacle points right on the straight line to the goal.
     post = [(0.75 + 0.05 * math.cos(a), 0.05 * math.sin(a))
             for a in np.linspace(0, 2 * math.pi, 12, endpoint=False)]
@@ -125,5 +123,5 @@ def test_mpc_keeps_clear_of_obstacle_points():
     for _ in range(200):
         state = step(state, ctrl.compute(state, [(0.0, 0.0), (1.5, 0.0)], [], post).cmd)
         closest = min(closest, min(math.dist((state.x, state.y), p) for p in post))
-    assert closest > BURGER.radius
+    assert closest > RADIUS
     assert math.dist((state.x, state.y), (1.5, 0.0)) < 0.15

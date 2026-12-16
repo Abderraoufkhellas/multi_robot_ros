@@ -14,6 +14,7 @@
   <depend>nav_msgs</depend>
   <depend>nav2_msgs</depend>
   <depend>mr_bringup</depend>
+  <depend>mr_core</depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

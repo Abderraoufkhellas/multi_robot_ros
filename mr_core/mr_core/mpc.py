@@ -11,9 +11,8 @@ Clearance constraints are "soft" (slack variables with a huge cost), so the
 problem always has a solution, even when a constraint cannot be met.
 
 Changes from the old sim (see the plan's list of old bugs):
-- dt, N, speed limits and radius come from the robot model and parameters
-  (it ignored dt, used v_max 0.6 m/s and radius 0.17 m);
-- the safe distance to each neighbour uses that neighbour's own radius;
+- dt and N come from the parameters, speed limits and radius are the
+  burger's (it ignored dt, used v_max 0.6 m/s and radius 0.17 m);
 - neighbour predictions are aligned in time with the states (prediction.py);
 - the goal check moved to the ROS node, with the one shared goal tolerance;
 - "stuck" is measured in seconds, not simulation steps.
@@ -27,10 +26,10 @@ from typing import List
 import casadi as ca
 import numpy as np
 
+from mr_core.burger import RADIUS, saturate, V_MAX, W_MAX
 from mr_core.controller import ControlResult, Controller
 from mr_core.path import lookahead_point
 from mr_core.prediction import predict
-from mr_core.robot_models import RobotModel
 from mr_core.scan import closest_points
 from mr_core.types import Neighbor, Path, Point, RobotState, Twist
 
@@ -58,8 +57,8 @@ class MpcParams:
 
 class MpcController(Controller):
 
-    def __init__(self, model: RobotModel, dt: float, params: MpcParams = MpcParams()):
-        super().__init__(model, dt)
+    def __init__(self, dt: float, params: MpcParams = MpcParams()):
+        super().__init__(dt)
         self.p = params
         self.stuck_for = 0.0                      # s the MPC has asked to stay still
         self.u_prev = np.zeros((2, params.horizon))
@@ -77,10 +76,10 @@ class MpcController(Controller):
         self.P_start = opti.parameter(3)
         self.P_ref = opti.parameter(2)
         self.P_dyn = opti.parameter(2 * p.max_neighbors, n)    # predicted neighbour x, y
-        self.P_dyn_safe = opti.parameter(p.max_neighbors)      # safe distance per neighbour
         self.P_static = opti.parameter(2, p.max_static_points)
 
-        d_static = self.model.radius + p.margin_static
+        d_dyn = 2 * RADIUS + p.margin_dynamic       # between two burgers' centres
+        d_static = RADIUS + p.margin_static         # from a burger's centre to a point
         opti.subject_to(self.X[:, 0] == self.P_start)
         cost = 0
         for k in range(n):
@@ -89,14 +88,14 @@ class MpcController(Controller):
             opti.subject_to(self.X[0, k + 1] == x + v * ca.cos(th) * self.dt)
             opti.subject_to(self.X[1, k + 1] == y + v * ca.sin(th) * self.dt)
             opti.subject_to(self.X[2, k + 1] == th + w * self.dt)
-            opti.subject_to(opti.bounded(0.0, v, self.model.v_max))
-            opti.subject_to(opti.bounded(-self.model.w_max, w, self.model.w_max))
+            opti.subject_to(opti.bounded(0.0, v, V_MAX))
+            opti.subject_to(opti.bounded(-W_MAX, w, W_MAX))
 
             xn, yn = self.X[0, k + 1], self.X[1, k + 1]
             for i in range(p.max_neighbors):
                 d2 = (xn - self.P_dyn[2 * i, k]) ** 2 + (yn - self.P_dyn[2 * i + 1, k]) ** 2
                 opti.subject_to(self.slack_dyn[i, k] >= 0)
-                opti.subject_to(d2 + self.slack_dyn[i, k] >= self.P_dyn_safe[i] ** 2)
+                opti.subject_to(d2 + self.slack_dyn[i, k] >= d_dyn ** 2)
                 cost += p.slack_weight * self.slack_dyn[i, k] ** 2
             for i in range(p.max_static_points):
                 d2 = (xn - self.P_static[0, i]) ** 2 + (yn - self.P_static[1, i]) ** 2
@@ -139,12 +138,9 @@ class MpcController(Controller):
         nearest = sorted(neighbors, key=lambda nb: math.hypot(nb.x - state.x, nb.y - state.y))
         nearest = nearest[:p.max_neighbors]
         dyn = np.full((2 * p.max_neighbors, n), FAR)
-        safe = np.zeros(p.max_neighbors)
-        for i, (nb, traj) in enumerate(zip(nearest, predict(nearest, n, self.dt))):
+        for i, traj in enumerate(predict(nearest, n, self.dt)):
             dyn[2 * i:2 * i + 2, :] = traj
-            safe[i] = self.model.radius + nb.radius + p.margin_dynamic
         opti.set_value(self.P_dyn, dyn)
-        opti.set_value(self.P_dyn_safe, safe)
 
         static = np.full((2, p.max_static_points), FAR)
         for i, pt in enumerate(closest_points(static_points, state.x, state.y,
@@ -173,5 +169,5 @@ class MpcController(Controller):
             self.u_prev[:, :-1] = self.u_prev[:, 1:]
             predicted, ok = [], False
 
-        cmd = self.model.saturate(self._unstick(cmd))
+        cmd = saturate(self._unstick(cmd))
         return ControlResult(cmd, predicted, ok, time.perf_counter() - start)

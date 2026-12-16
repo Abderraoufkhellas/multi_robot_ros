@@ -1,5 +1,4 @@
-# Mixed fleet: two burgers and a waffle_pi swap sides of an empty room.
-# New scenario, to check that robot models can be mixed.
+# Three burgers in an empty room: two swap sides head-on, one crosses them.
 # Units: metres and radians. The room is centred on (0, 0).
 scenario:
   name: scenario_03_mixed_swap
@@ -10,14 +9,11 @@ scenario:
 
   robots:
     - name: tb3_1
-      model: burger
       start: {x: -2.0, y: 0.0, yaw: 0.0}
       goal: {x: 2.0, y: 0.0}
     - name: tb3_2
-      model: burger
       start: {x: 2.0, y: 0.0, yaw: 3.1416}
       goal: {x: -2.0, y: 0.0}
     - name: tb3_3
-      model: waffle_pi
       start: {x: 0.0, y: -2.0, yaw: 1.5708}
       goal: {x: 0.0, y: 2.0}

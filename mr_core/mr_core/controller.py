@@ -12,22 +12,20 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import List
 
-from mr_core.robot_models import RobotModel
 from mr_core.types import Neighbor, Path, Point, RobotState, Twist
 
 
 @dataclass
 class ControlResult:
-    cmd: Twist                                       # already within the robot's limits
+    cmd: Twist                                           # within the burger's limits
     predicted_path: Path = field(default_factory=list)   # for display; empty if none
-    ok: bool = True                                  # False: fallback command (e.g. solver failed)
-    solve_time: float = 0.0                          # s spent in compute()
+    ok: bool = True                                      # False: fallback command
+    solve_time: float = 0.0                              # s spent in compute()
 
 
 class Controller(ABC):
 
-    def __init__(self, model: RobotModel, dt: float):
-        self.model = model
+    def __init__(self, dt: float):
         self.dt = dt        # s, the control period: compute() is called every dt
 
     @abstractmethod
@@ -39,12 +37,10 @@ class Controller(ABC):
         """Forget the past (warm starts, stuck counters), e.g. for a new goal."""
 
 
-def make_controller(name: str, model: RobotModel, dt: float, params: dict) -> Controller:
-    """The controller called `name`, with its parameters (dict of field: value)."""
+def make_controller(name: str, dt: float, params: dict) -> Controller:
+    """The controller called `name` (mpc or orca), with its parameters."""
     if name == 'mpc':
         from mr_core.mpc import MpcController, MpcParams
-        return MpcController(model, dt, MpcParams(**params))
-    if name == 'orca':
-        from mr_core.orca import OrcaController, OrcaParams
-        return OrcaController(model, dt, OrcaParams(**params))
-    raise ValueError(f'unknown controller "{name}", use mpc or orca')
+        return MpcController(dt, MpcParams(**params))
+    from mr_core.orca import OrcaController, OrcaParams
+    return OrcaController(dt, OrcaParams(**params))

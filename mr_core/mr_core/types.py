@@ -23,7 +23,7 @@ class RobotState:
 
 @dataclass
 class Twist:
-    """A velocity command, like geometry_msgs/Twist for a differential robot."""
+    """A velocity command for a differential robot."""
 
     v: float = 0.0       # forward speed (m/s)
     w: float = 0.0       # turn rate (rad/s)
@@ -31,7 +31,7 @@ class Twist:
 
 @dataclass
 class Neighbor:
-    """Another robot, as mr_msgs/Neighbor: position and velocity in the map frame."""
+    """Another robot (a burger), as mr_msgs/Neighbor: position and velocity, map frame."""
 
     id: str
     x: float
@@ -39,7 +39,6 @@ class Neighbor:
     vx: float = 0.0
     vy: float = 0.0
     w: float = 0.0       # turn rate; 0 if unknown
-    radius: float = 0.105
 
     @property
     def speed(self) -> float:

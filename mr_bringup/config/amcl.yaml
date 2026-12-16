@@ -1,6 +1,6 @@
 # AMCL settings: each robot localises itself on the shared map.
-# Based on turtlebot3_navigation2/param/burger.yaml (Humble); burger and waffle
-# use the same values. Only the commented values differ from it.
+# Based on turtlebot3_navigation2/param/burger.yaml (Humble). Only the
+# commented values differ from it.
 #
 # Not set here, because they depend on the robot's name, and given by the
 # launch file (mr_bringup/sim.py, localization_actions):

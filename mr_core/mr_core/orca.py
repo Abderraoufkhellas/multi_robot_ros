@@ -10,8 +10,8 @@ sideways, so the chosen (vx, vy) is turned into (v, w): turn towards it, and
 drive forward only as much as the robot already faces it.
 
 Changes from the old sim:
-- max speed and radius come from the robot model (it used 1.0 m/s and 0.2 m),
-  plus a margin, and each neighbour keeps its own radius;
+- max speed and radius are the burger's (it used 1.0 m/s and 0.2 m), plus a
+  margin for this robot;
 - lidar points are thinned to one per direction (it used every point);
 - the goal check moved to the ROS node, with the one shared goal tolerance.
 """
@@ -23,9 +23,9 @@ from typing import List
 
 import rvo2
 
+from mr_core.burger import RADIUS, saturate, V_MAX
 from mr_core.controller import ControlResult, Controller
 from mr_core.path import lookahead_point
-from mr_core.robot_models import RobotModel
 from mr_core.scan import one_point_per_direction
 from mr_core.types import Neighbor, Path, Point, RobotState, Twist
 
@@ -45,19 +45,19 @@ class OrcaParams:
 
 class OrcaController(Controller):
 
-    def __init__(self, model: RobotModel, dt: float, params: OrcaParams = OrcaParams()):
-        super().__init__(model, dt)
+    def __init__(self, dt: float, params: OrcaParams = OrcaParams()):
+        super().__init__(dt)
         self.p = params
 
     def _add_agent(self, sim, x: float, y: float, vx: float, vy: float, radius: float) -> int:
         return sim.addAgent((x, y), self.p.neighbor_dist, self.p.max_neighbors,
                             self.p.time_horizon, self.p.time_horizon_obst, radius,
-                            self.model.v_max, (vx, vy))
+                            V_MAX, (vx, vy))
 
     def compute(self, state: RobotState, path: Path, neighbors: List[Neighbor],
                 static_points: List[Point]) -> ControlResult:
         start = time.perf_counter()
-        p, v_max = self.p, self.model.v_max
+        p, v_max = self.p, V_MAX
 
         # 1. Preferred velocity: full speed towards the carrot.
         cx, cy = lookahead_point(state, path, p.lookahead)
@@ -66,13 +66,13 @@ class OrcaController(Controller):
         pref = (dx / dist * v_max, dy / dist * v_max) if dist > 0.01 else (0.0, 0.0)
 
         # 2. A fresh ORCA scene: this robot is agent 0, then the neighbours.
-        radius = self.model.radius + p.margin
+        radius = RADIUS + p.margin
         sim = rvo2.PyRVOSimulator(self.dt, p.neighbor_dist, p.max_neighbors, p.time_horizon,
                                   p.time_horizon_obst, radius, v_max)
         me = self._add_agent(sim, state.x, state.y, state.v * math.cos(state.theta),
                              state.v * math.sin(state.theta), radius)
         for nb in neighbors:
-            self._add_agent(sim, nb.x, nb.y, nb.vx, nb.vy, nb.radius)
+            self._add_agent(sim, nb.x, nb.y, nb.vx, nb.vy, RADIUS)
 
         # 3. Each kept obstacle point becomes a tiny square obstacle.
         e = p.point_size / 2
@@ -94,4 +94,4 @@ class OrcaController(Controller):
             error = (math.atan2(vy, vx) - state.theta + math.pi) % (2 * math.pi) - math.pi
             cmd = Twist(max(0.0, speed * math.cos(error)), p.k_w * error)
 
-        return ControlResult(self.model.saturate(cmd), [], True, time.perf_counter() - start)
+        return ControlResult(saturate(cmd), [], True, time.perf_counter() - start)

@@ -15,9 +15,8 @@
 #   cells at any angle (it checks the straight line between nodes), so it
 #   gives few, straight segments: what the old A* + straighten() did.
 #
-# Values that depend on the robot are set per robot by the launch file
-# (mr_bringup/sim.py, planning_actions): robot_base_frame, robot_radius,
-# static_layer.map_topic, inflation_layer.inflation_radius.
+# Set per robot by the launch file (mr_bringup/sim.py, planning_actions):
+# robot_base_frame and static_layer.map_topic, which contain the robot's name.
 #
 # "/**/x" = the node named x in any namespace (tb3_1, tb3_2...).
 
@@ -42,6 +41,7 @@
     publish_frequency: 1.0             # Hz; for RViz
     resolution: 0.05                   # same as the map
     track_unknown_space: true          # keep "unknown" separate from "free"
+    robot_radius: 0.105                # m, the burger (closer = lethal)
     always_send_full_costmap: true
     transform_tolerance: 0.5
     plugins: ["static_layer", "inflation_layer"]
@@ -50,4 +50,5 @@
       map_subscribe_transient_local: true
     inflation_layer:
       plugin: "nav2_costmap_2d::InflationLayer"
+      inflation_radius: 0.255          # m, radius + 0.15 safety margin (as the old sim)
       cost_scaling_factor: 3.0         # how fast the cost falls with distance (Nav2 TB3 value)

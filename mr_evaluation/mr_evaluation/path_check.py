@@ -28,6 +28,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
 from mr_bringup.scenario import load_scenario, SAFETY_MARGIN
 from mr_bringup.sim import find_scenario
+from mr_core.burger import RADIUS
 from mr_evaluation.metrics import min_clearance, path_length
 
 TIMEOUT = 20.0     # s to wait for a map, a planner or a result
@@ -89,12 +90,9 @@ class PathCheck(Node):
         return points, time
 
 
-def main(args=None):
-    rclpy.init(args=args)
-    argv = rclpy.utilities.remove_ros_args(args=sys.argv)[1:]
-    if len(argv) != 1:
-        sys.exit('usage: ros2 run mr_evaluation path_check <scenario name or .yaml>')
-    scenario = load_scenario(find_scenario(argv[0]))
+def main():
+    rclpy.init()
+    scenario = load_scenario(find_scenario(sys.argv[1]))
     node = PathCheck()
 
     print(f'Global paths for {scenario.name} (radius + margin {SAFETY_MARGIN} m)')
@@ -110,12 +108,12 @@ def main(args=None):
                 continue
             straight = math.dist(points[0], points[-1]) if points else 0.0
             clearance = min_clearance(points, obstacles)
-            verdict = ('COLLIDES' if clearance < robot.radius
-                       else 'tight' if clearance < robot.radius + SAFETY_MARGIN else 'ok')
+            verdict = ('COLLIDES' if clearance < RADIUS
+                       else 'tight' if clearance < RADIUS + SAFETY_MARGIN else 'ok')
             ms = f'{1000 * info:.0f}' if info >= 0.001 else '<1'
             print(f'{robot.name:7} {verdict:7} {ms:>5} {len(points):6d} '
                   f'{path_length(points):7.2f} {straight:8.2f} {clearance:9.3f} '
-                  f'{robot.radius:6.3f} {robot.radius + SAFETY_MARGIN:8.3f}')
+                  f'{RADIUS:6.3f} {RADIUS + SAFETY_MARGIN:8.3f}')
     finally:
         node.destroy_node()
         rclpy.try_shutdown()

@@ -13,7 +13,6 @@ no occlusion. It gives the best result the controllers can reach.
 
 Parameters:
   robots      names of the fleet's robots (= Gazebo model names)
-  radii       their radii (m), same order
   max_range   m, only robots this close are published (lidar range)
   rate        Hz, publishing rate (the lidar scans at 5 Hz)
 """
@@ -31,28 +30,21 @@ class GroundTruthNeighbors(Node):
 
     def __init__(self):
         super().__init__('ground_truth_neighbors')
-        self.declare_parameter('robots', [''])
-        self.declare_parameter('radii', [0.0])
-        self.declare_parameter('max_range', 3.5)
-        self.declare_parameter('rate', 10.0)
-        robots = [r for r in self.get_parameter('robots').value if r]
-        radii = list(self.get_parameter('radii').value)
-        if not robots or len(radii) != len(robots):
-            raise ValueError('give the robots and one radius per robot')
-        self.radius = dict(zip(robots, radii))
-        self.max_range = self.get_parameter('max_range').value
+        robots = self.declare_parameter('robots', ['']).value
+        self.max_range = self.declare_parameter('max_range', 3.5).value
+        rate = self.declare_parameter('rate', 10.0).value
 
         self.states = {}
         self.pubs = {r: self.create_publisher(NeighborArray, f'/{r}/neighbors', 10)
                      for r in robots}
         self.create_subscription(ModelStates, '/gazebo/model_states', self.on_states,
                                  qos_profile_sensor_data)
-        self.create_timer(1.0 / self.get_parameter('rate').value, self.publish)
+        self.create_timer(1.0 / rate, self.publish)
         self.get_logger().info(f'GROUND TRUTH neighbours for {robots} (simulation only)')
 
     def on_states(self, msg: ModelStates) -> None:
         for name, pose, twist in zip(msg.name, msg.pose, msg.twist):
-            if name in self.radius:
+            if name in self.pubs:
                 self.states[name] = TrueState(pose.position.x, pose.position.y,
                                               twist.linear.x, twist.linear.y, twist.angular.z)
 
@@ -66,8 +58,7 @@ class GroundTruthNeighbors(Node):
             out.header.frame_id = 'map'
             for name in visible_neighbors(robot, self.states, self.max_range):
                 s = self.states[name]
-                out.neighbors.append(Neighbor(id=name, x=s.x, y=s.y, vx=s.vx, vy=s.vy,
-                                              w=s.w, radius=self.radius[name]))
+                out.neighbors.append(Neighbor(id=name, x=s.x, y=s.y, vx=s.vx, vy=s.vy, w=s.w))
             pub.publish(out)
 
 

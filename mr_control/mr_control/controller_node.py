@@ -1,5 +1,5 @@
 """
-The controller node: one per robot, in its namespace (e.g. /tb3_1).
+The controller node: one per robot (a burger), in its namespace (e.g. /tb3_1).
 
 It is the ROS adapter around mr_core: it gathers the inputs from topics and
 TF, calls the controller (MPC or ORCA) every 1 / rate seconds, and publishes
@@ -40,7 +40,6 @@ from tf2_ros import Buffer, TransformException, TransformListener
 from mr_core.controller import make_controller
 from mr_core.mpc import MpcParams
 from mr_core.orca import OrcaParams
-from mr_core.robot_models import MODELS
 from mr_core.scan import remove_neighbor_points, scan_to_points
 from mr_core.types import Neighbor, RobotState
 
@@ -51,11 +50,6 @@ def yaw_of(q) -> float:
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
 
-def distance_to_path(x: float, y: float, path) -> float:
-    """Distance from (x, y) to the nearest point of the path's points."""
-    return min(math.hypot(px - x, py - y) for px, py in path)
-
-
 class ControllerNode(Node):
 
     def __init__(self):
@@ -63,20 +57,16 @@ class ControllerNode(Node):
         robot = self.get_namespace().strip('/')
         decl = self.declare_parameter
         self.kind = decl('controller', 'mpc').value
-        self.model = MODELS[decl('model', 'burger').value]
-        self.rate = decl('rate', 10.0).value
+        rate = decl('rate', 10.0).value
         self.goal_tolerance = decl('goal_tolerance', 0.10).value
         self.replan_distance = decl('replan_distance', 0.5).value
         self.static_range = decl('static_range', 1.5).value      # m, obstacle points kept
-        self.input_timeout = decl('input_timeout', 0.5).value    # s, older inputs ignored
-        self.map_frame = decl('map_frame', 'map').value
-        self.base_frame = decl('base_frame', f'{robot}/base_footprint').value
+        self.base_frame = f'{robot}/base_footprint'
 
         # Controller parameters: "mpc.horizon", "orca.k_w"... default to mr_core's values.
-        params = {}
-        for f in dataclasses.fields(PARAMS[self.kind]):
-            params[f.name] = decl(f'{self.kind}.{f.name}', f.default).value
-        self.controller = make_controller(self.kind, self.model, 1.0 / self.rate, params)
+        params = {f.name: decl(f'{self.kind}.{f.name}', f.default).value
+                  for f in dataclasses.fields(PARAMS[self.kind])}
+        self.controller = make_controller(self.kind, 1.0 / rate, params)
 
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -94,49 +84,33 @@ class ControllerNode(Node):
         self.path = []                # [(x, y)], map frame
         self.planning = False         # a path request is in flight
         self.speeds = (0.0, 0.0)      # (v, w) from odometry
-        self.scan = None              # (receive time, LaserScan)
-        self.neighbors = None         # (receive time, [Neighbor])
-        self.solve_times, self.failures, self.last_report = [], 0, time.monotonic()
-        self.create_timer(1.0 / self.rate, self.step)
-        self.get_logger().info(f'{self.kind.upper()} controller for a {self.model.name}, '
-                               f'{self.rate:.0f} Hz, goal tolerance {self.goal_tolerance} m')
+        self.scan = None              # last LaserScan
+        self.neighbors = []           # last [Neighbor]
+        self.solve_times, self.last_report = [], time.monotonic()
+        self.create_timer(1.0 / rate, self.step)
+        self.get_logger().info(f'{self.kind.upper()} controller, {rate:.0f} Hz')
 
     # --- inputs ------------------------------------------------------------
 
-    def now(self) -> float:
-        return self.get_clock().now().nanoseconds * 1e-9
-
     def on_goal(self, msg: PoseStamped) -> None:
-        if msg.header.frame_id not in ('', self.map_frame):
-            self.get_logger().error(f'goal in frame "{msg.header.frame_id}", '
-                                    f'expected "{self.map_frame}": ignored')
-            return
         self.goal = (msg.pose.position.x, msg.pose.position.y)
         self.path = []
         self.controller.reset()
         self.set_state('PLANNING')
-        self.request_path()
 
     def on_odom(self, msg: Odometry) -> None:
         self.speeds = (msg.twist.twist.linear.x, msg.twist.twist.angular.z)
 
     def on_scan(self, msg: LaserScan) -> None:
-        self.scan = (self.now(), msg)
+        self.scan = msg
 
     def on_neighbors(self, msg: NeighborArray) -> None:
-        self.neighbors = (self.now(), [Neighbor(n.id, n.x, n.y, n.vx, n.vy, n.w, n.radius)
-                                       for n in msg.neighbors])
-
-    def fresh(self, item):
-        """The data of a (time, data) input, or None if missing or too old."""
-        if item is None or self.now() - item[0] > self.input_timeout:
-            return None
-        return item[1]
+        self.neighbors = [Neighbor(n.id, n.x, n.y, n.vx, n.vy, n.w) for n in msg.neighbors]
 
     def pose(self, frame: str):
         """(x, y, yaw) of `frame` in the map frame, or None if TF cannot tell yet."""
         try:
-            t = self.tf_buffer.lookup_transform(self.map_frame, frame, Time())
+            t = self.tf_buffer.lookup_transform('map', frame, Time())
         except TransformException:
             return None
         return (t.transform.translation.x, t.transform.translation.y,
@@ -145,13 +119,11 @@ class ControllerNode(Node):
     # --- planning ----------------------------------------------------------
 
     def request_path(self) -> None:
-        if self.planning or self.goal is None:
-            return
-        if not self.planner.server_is_ready():
-            self.get_logger().warn('planner not ready yet, will retry', throttle_duration_sec=2.0)
+        # A request sent before the planner is reachable would be lost: wait for it.
+        if self.planning or not self.planner.server_is_ready():
             return
         goal = ComputePathToPose.Goal()
-        goal.goal.header.frame_id = self.map_frame
+        goal.goal.header.frame_id = 'map'
         goal.goal.pose.position.x, goal.goal.pose.position.y = self.goal
         goal.goal.pose.orientation.w = 1.0
         goal.use_start = False        # from where localisation says the robot is
@@ -163,7 +135,6 @@ class ControllerNode(Node):
         handle = future.result()
         if not handle.accepted:
             self.planning = False
-            self.get_logger().error('planner refused the request')
             return
         handle.get_result_async().add_done_callback(self.on_path)
 
@@ -171,68 +142,59 @@ class ControllerNode(Node):
         self.planning = False
         result = future.result()
         if result.status != GoalStatus.STATUS_SUCCEEDED or not result.result.path.poses:
-            self.get_logger().error('no path to the goal, will retry',
-                                    throttle_duration_sec=2.0)
-            return
+            return                    # no path: asked again at the next step
         self.path = [(p.pose.position.x, p.pose.position.y) for p in result.result.path.poses]
         self.path[-1] = self.goal
         if self.state == 'PLANNING':
-            self.solve_times, self.failures, self.last_report = [], 0, time.monotonic()
+            self.solve_times, self.last_report = [], time.monotonic()
             self.set_state('DRIVING')
 
     # --- control loop ------------------------------------------------------
 
     def set_state(self, state: str) -> None:
-        if state != self.state:
-            self.get_logger().info(f'{self.state} -> {state}')
+        self.get_logger().info(f'{self.state} -> {state}')
         self.state = state
         self.status_pub.publish(String(data=state))
 
-    def stop(self) -> None:
-        self.cmd_pub.publish(TwistMsg())
-
     def step(self) -> None:
-        if self.state == 'PLANNING' and not self.path:
-            self.request_path()      # retry until the planner answers with a path
+        if self.state == 'PLANNING':
+            self.request_path()       # until the planner answers with a path
             return
         if self.state != 'DRIVING':
             return
 
         pose = self.pose(self.base_frame)
         if pose is None:
-            self.get_logger().warn('no pose (TF map -> base) yet: stopped',
-                                   throttle_duration_sec=2.0)
-            self.stop()
+            self.cmd_pub.publish(TwistMsg())
             return
         x, y, theta = pose
         if math.hypot(self.goal[0] - x, self.goal[1] - y) < self.goal_tolerance:
-            self.stop()
+            self.cmd_pub.publish(TwistMsg())
             self.set_state('ARRIVED')
             return
-        if distance_to_path(x, y, self.path) > self.replan_distance:
-            self.request_path()      # pushed off the path: new path from here
+        if min(math.hypot(px - x, py - y) for px, py in self.path) > self.replan_distance:
+            self.request_path()       # pushed off the path: new path from here
 
-        neighbors = self.fresh(self.neighbors) or []
         static_points = []
-        scan = self.fresh(self.scan)
-        sensor = self.pose(scan.header.frame_id) if scan else None
+        sensor = self.pose(self.scan.header.frame_id) if self.scan else None
         if sensor:
-            static_points = scan_to_points(scan.ranges, scan.angle_min, scan.angle_increment,
-                                           scan.range_min, scan.range_max, *sensor,
-                                           max_distance=self.static_range)
-            static_points = remove_neighbor_points(static_points, neighbors)
+            s = self.scan
+            static_points = remove_neighbor_points(
+                scan_to_points(s.ranges, s.angle_min, s.angle_increment, s.range_min,
+                               s.range_max, *sensor, max_distance=self.static_range),
+                self.neighbors)
 
         state = RobotState(x, y, theta, *self.speeds)
-        result = self.controller.compute(state, self.path, neighbors, static_points)
+        result = self.controller.compute(state, self.path, self.neighbors, static_points)
         msg = TwistMsg()
         msg.linear.x, msg.angular.z = result.cmd.v, result.cmd.w
         self.cmd_pub.publish(msg)
         self.publish_local_plan(result.predicted_path)
-        self.report(result)
+        self.report(result.solve_time)
 
     def publish_local_plan(self, points) -> None:
         msg = PathMsg()
-        msg.header.frame_id = self.map_frame
+        msg.header.frame_id = 'map'
         msg.header.stamp = self.get_clock().now().to_msg()
         for px, py in points:
             p = PoseStamped()
@@ -242,18 +204,15 @@ class ControllerNode(Node):
             msg.poses.append(p)
         self.local_plan_pub.publish(msg)
 
-    def report(self, result) -> None:
+    def report(self, solve_time: float) -> None:
         """Every 10 s: how long the controller takes (it must stay below 1 / rate)."""
-        self.solve_times.append(result.solve_time)
-        self.failures += not result.ok
+        self.solve_times.append(solve_time)
         if time.monotonic() - self.last_report < 10.0:
             return
         t = sorted(self.solve_times)
-        self.get_logger().info(
-            f'{self.kind} solve time over {len(t)} steps: median {1000 * t[len(t) // 2]:.1f} '
-            f'ms, max {1000 * t[-1]:.1f} ms (budget {1000 / self.rate:.0f} ms); '
-            f'failed solves: {self.failures}')
-        self.solve_times, self.failures, self.last_report = [], 0, time.monotonic()
+        self.get_logger().info(f'{self.kind} solve time over {len(t)} steps: '
+                               f'median {1000 * t[len(t) // 2]:.1f} ms, max {1000 * t[-1]:.1f} ms')
+        self.solve_times, self.last_report = [], time.monotonic()
 
 
 def main(args=None):
@@ -264,7 +223,7 @@ def main(args=None):
     except KeyboardInterrupt:
         pass
     finally:
-        node.stop()
+        node.cmd_pub.publish(TwistMsg())
         node.destroy_node()
         rclpy.try_shutdown()
 

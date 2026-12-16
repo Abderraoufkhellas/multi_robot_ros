@@ -1,21 +1,17 @@
 """
-RViz configuration generated from a scenario.
+RViz configuration generated for a list of robots.
 
 RViz displays must name each topic explicitly (/tb3_1/scan, /tb3_2/scan...),
 so a fixed .rviz file cannot follow the number of robots in a scenario. This
-module writes one with, for each robot, its 3D model and its lidar scan in its
-own colour, seen from above in the shared "map" frame. With map_topic, it
-also shows that occupancy grid map (e.g. the map growing during SLAM). With
-particles, each robot's AMCL particle cloud (its guesses of its own pose).
-With planning, each robot's global path and local plan (the MPC's predicted
-trajectory), and the first robot's global costmap.
+module writes one with the map and, for each robot, its 3D model and its
+lidar scan in its own colour, seen from above in the shared "map" frame.
+With navigation, also each robot's AMCL particles, global path and local plan
+(the MPC's predicted trajectory), and the first robot's global costmap.
 """
 
-from typing import List, Optional
+from typing import List
 
 import yaml
-
-from mr_bringup.scenario import Scenario
 
 # One colour per robot (R; G; B), cycled when there are more robots.
 COLOURS = ['230; 25; 75', '60; 180; 75', '0; 130; 200', '245; 130; 48',
@@ -111,30 +107,27 @@ def _map_display(topic: str, name: str = 'Map', scheme: str = 'map',
     }
 
 
-def rviz_config(s: Scenario, map_topic: Optional[str] = None, particles: bool = False,
-                planning: bool = False) -> str:
+def rviz_config(robots: List[str], map_topic: str, navigation: bool = False) -> str:
     displays = [
         {'Class': 'rviz_default_plugins/Grid', 'Name': 'Grid', 'Enabled': True,
          'Cell Size': 1, 'Plane Cell Count': 10, 'Reference Frame': '<Fixed Frame>'},
         {'Class': 'rviz_default_plugins/TF', 'Name': 'TF', 'Enabled': False,
          'Show Names': True, 'Marker Scale': 0.3},
     ]
-    if map_topic:
-        displays.append(_map_display(map_topic))
-    if planning:
+    displays.append(_map_display(map_topic))
+    if navigation:
         # Cost colours: purple/blue bands = inflation, cyan = lethal (robot centre forbidden).
-        displays.append(_map_display(f'/{s.robots[0].name}/global_costmap/costmap',
-                                     name=f'{s.robots[0].name} global costmap',
+        displays.append(_map_display(f'/{robots[0]}/global_costmap/costmap',
+                                     name=f'{robots[0]} global costmap',
                                      scheme='costmap', alpha=0.4))
-    for i, robot in enumerate(s.robots):
+    for i, robot in enumerate(robots):
         colour = COLOURS[i % len(COLOURS)]
-        displays += _robot_displays(robot.name, colour)
-        if particles:
-            displays.append(_particles_display(robot.name, colour))
-        if planning:
-            displays.append(_path_display(robot.name, colour))
+        displays += _robot_displays(robot, colour)
+        if navigation:
+            displays.append(_particles_display(robot, colour))
+            displays.append(_path_display(robot, colour))
             # The MPC's predicted trajectory (empty for ORCA).
-            displays.append(_path_display(robot.name, colour, 'local_plan', 0.06))
+            displays.append(_path_display(robot, colour, 'local_plan', 0.06))
 
     config = {
         'Panels': [{'Class': 'rviz_common/Displays', 'Name': 'Displays'}],
