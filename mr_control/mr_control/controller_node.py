@@ -40,6 +40,7 @@ from tf2_ros import Buffer, TransformException, TransformListener
 from mr_core.controller import make_controller
 from mr_core.mpc import MpcParams
 from mr_core.orca import OrcaParams
+from mr_core.prediction import extrapolate
 from mr_core.scan import remove_neighbor_points, scan_to_points
 from mr_core.types import Neighbor, RobotState
 
@@ -85,7 +86,7 @@ class ControllerNode(Node):
         self.planning = False         # a path request is in flight
         self.speeds = (0.0, 0.0)      # (v, w) from odometry
         self.scan = None              # last LaserScan
-        self.neighbors = []           # last [Neighbor]
+        self.neighbors = (0.0, [])    # (stamp in s, [Neighbor]) of the last message
         self.solve_times, self.last_report = [], time.monotonic()
         self.create_timer(1.0 / rate, self.step)
         self.get_logger().info(f'{self.kind.upper()} controller, {rate:.0f} Hz')
@@ -105,7 +106,9 @@ class ControllerNode(Node):
         self.scan = msg
 
     def on_neighbors(self, msg: NeighborArray) -> None:
-        self.neighbors = [Neighbor(n.id, n.x, n.y, n.vx, n.vy, n.w) for n in msg.neighbors]
+        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        self.neighbors = (stamp, [Neighbor(n.id, n.x, n.y, n.vx, n.vy, n.w)
+                                  for n in msg.neighbors])
 
     def pose(self, frame: str):
         """(x, y, yaw) of `frame` in the map frame, or None if TF cannot tell yet."""
@@ -175,6 +178,11 @@ class ControllerNode(Node):
         if min(math.hypot(px - x, py - y) for px, py in self.path) > self.replan_distance:
             self.request_path()       # pushed off the path: new path from here
 
+        # Neighbours as they are now: moved forward by the age of their message.
+        stamp, latest = self.neighbors
+        age = max(0.0, self.get_clock().now().nanoseconds * 1e-9 - stamp)
+        neighbors = [extrapolate(n, age) for n in latest]
+
         static_points = []
         sensor = self.pose(self.scan.header.frame_id) if self.scan else None
         if sensor:
@@ -182,10 +190,10 @@ class ControllerNode(Node):
             static_points = remove_neighbor_points(
                 scan_to_points(s.ranges, s.angle_min, s.angle_increment, s.range_min,
                                s.range_max, *sensor, max_distance=self.static_range),
-                self.neighbors)
+                neighbors)
 
         state = RobotState(x, y, theta, *self.speeds)
-        result = self.controller.compute(state, self.path, self.neighbors, static_points)
+        result = self.controller.compute(state, self.path, neighbors, static_points)
         msg = TwistMsg()
         msg.linear.x, msg.angular.z = result.cmd.v, result.cmd.w
         self.cmd_pub.publish(msg)

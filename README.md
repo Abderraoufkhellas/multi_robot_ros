@@ -80,12 +80,23 @@ ros2 run turtlebot3_teleop teleop_keyboard --ros-args -r cmd_vel:=/tb3_1/cmd_vel
 ros2 run mr_bringup save_map scenario_02_cross       # writes mr_bringup/maps/scenario_02_cross.*
 ```
 
+## Real robots
+
+Each robot runs everything for itself on its Raspberry Pi (`robot.launch.py`: drivers, localisation, planning, control, shared poses); the PC only shows RViz and sends goals. Network, clocks, robot set-up, mapping the room and the first tests: see [docs/real_robots.md](docs/real_robots.md).
+
+```bash
+ros2 launch mr_bringup robot.launch.py scenario:=real_one robot:=tb3_1   # on robot tb3_1
+ros2 launch mr_bringup real_rviz.launch.py scenario:=real_one            # on the PC
+ros2 run mr_bringup send_goals real_one                                  # on the PC
+```
+
 ## Layout of `mr_bringup`
 
 Each folder below is installed to `share/mr_bringup/`, keeping its sub-folders.
 
 ```
-launch/            sim_scenario.launch.py, slam_mapping.launch.py
+launch/            sim_scenario.launch.py, slam_mapping.launch.py (simulation)
+                   robot.launch.py (on each robot), real_rviz.launch.py, real_mapping.launch.py (PC)
 config/            amcl.yaml, planner.yaml, controller.yaml, slam_toolbox_mapping.yaml
 config/scenarios/  Scenarios: room, map, neighbour source, robots (controller, start, goal)
 maps/              Maps used for localisation and global planning (made with SLAM)

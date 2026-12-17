@@ -3,10 +3,10 @@
 # file, from the scenario. The burger's speed limits and radius are in
 # mr_core/burger.py, not here.
 # Every value below is also the default in mr_core; listed here to tune them.
+# Simulated or real time (use_sim_time) is set by the launch file for every node.
 
 /**/controller:
   ros__parameters:
-    use_sim_time: true
     rate: 10.0               # Hz; the controller's dt is 1 / rate
     goal_tolerance: 0.10     # m; one value for controller and evaluation. Not below
                              # the localisation error (~7 cm measured with AMCL)

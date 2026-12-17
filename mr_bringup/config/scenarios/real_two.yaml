@@ -1,0 +1,18 @@
+# REAL ROBOTS, second test: two burgers swap sides, passing each other.
+# Same map and origin as real_one.yaml. Start each robot on its mark, facing
+# the given direction (yaw 0 = +x, 3.1416 = -x); AMCL starts from these poses.
+# ADJUST to your room: about 2.5 m x 1 m of free floor is needed.
+scenario:
+  name: real_two
+  neighbor_source: shared       # real robots always share poses (robot.launch.py)
+  map: real_room.yaml
+
+  robots:
+    - name: tb3_1
+      controller: mpc               # mpc | orca
+      start: {x: 0.0, y: 0.0, yaw: 0.0}
+      goal: {x: 2.0, y: 0.0}
+    - name: tb3_2
+      controller: mpc
+      start: {x: 2.0, y: 0.3, yaw: 3.1416}
+      goal: {x: 0.0, y: 0.3}

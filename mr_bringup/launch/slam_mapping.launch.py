@@ -31,7 +31,7 @@ from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventH
 from launch.conditions import IfCondition
 from launch.event_handlers import OnShutdown
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetParameter
 
 from mr_bringup.rviz_config import rviz_config
 from mr_bringup.scenario import load_scenario, mapping_robot
@@ -53,8 +53,7 @@ def launch_setup(context):
         name='slam_toolbox', output='screen',
         parameters=[
             os.path.join(BRINGUP, 'config', 'slam_toolbox_mapping.yaml'),
-            {'use_sim_time': True,
-             'odom_frame': f'{robot.name}/odom',
+            {'odom_frame': f'{robot.name}/odom',
              'base_frame': f'{robot.name}/base_footprint',
              'scan_topic': f'/{robot.name}/scan'},
         ]))
@@ -64,7 +63,7 @@ def launch_setup(context):
         f.write(rviz_config([robot.name], map_topic='/map'))
     actions.append(Node(
         package='rviz2', executable='rviz2', name='rviz2', output='log',
-        arguments=['-d', rviz_path], parameters=[{'use_sim_time': True}],
+        arguments=['-d', rviz_path],
         condition=IfCondition(LaunchConfiguration('rviz'))))
 
     return actions
@@ -79,5 +78,6 @@ def generate_launch_description():
                               description='Open the Gazebo window'),
         DeclareLaunchArgument('rviz', default_value='true',
                               description='Open RViz'),
+        SetParameter(name='use_sim_time', value=True),   # every node follows Gazebo's clock
         OpaqueFunction(function=launch_setup),
     ])

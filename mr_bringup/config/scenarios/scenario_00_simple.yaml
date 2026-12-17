@@ -3,7 +3,7 @@
 # Units: metres and radians. The room is centred on (0, 0).
 scenario:
   name: scenario_00_simple
-  neighbor_source: ground_truth # ground_truth (simulation only) | lidar, shared (not yet)
+  neighbor_source: ground_truth # ground_truth (sim only) | shared | lidar (not yet)
 
   world:
     room: {width: 6.0, height: 6.0}

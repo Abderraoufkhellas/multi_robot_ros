@@ -4,6 +4,7 @@ Run a scenario in Gazebo: the world, then everything for each robot (a burger).
 Usage:
     ros2 launch mr_bringup sim_scenario.launch.py scenario:=scenario_02_cross
     ros2 launch mr_bringup sim_scenario.launch.py scenario:=/path/to/file.yaml gui:=false
+    ros2 launch mr_bringup sim_scenario.launch.py neighbor_source:=shared
 then, in a second terminal, start all robots together:
     ros2 run mr_bringup send_goals scenario_02_cross
 
@@ -23,7 +24,7 @@ from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventH
 from launch.conditions import IfCondition
 from launch.event_handlers import OnShutdown
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetParameter
 
 from mr_bringup.rviz_config import rviz_config
 from mr_bringup.scenario import load_scenario
@@ -34,6 +35,8 @@ from mr_bringup.sim import (control_actions, find_map, find_scenario, gazebo_act
 
 def launch_setup(context):
     scenario = load_scenario(find_scenario(LaunchConfiguration('scenario').perform(context)))
+    scenario.neighbor_source = (LaunchConfiguration('neighbor_source').perform(context)
+                                or scenario.neighbor_source)
     map_yaml = find_map(scenario)
 
     # Generated files (world, robot models, RViz config) go to a temporary
@@ -55,7 +58,7 @@ def launch_setup(context):
         f.write(rviz_config(names, map_topic=f'/{names[0]}/map', navigation=True))
     actions.append(Node(
         package='rviz2', executable='rviz2', name='rviz2', output='log',
-        arguments=['-d', rviz_path], parameters=[{'use_sim_time': True}],
+        arguments=['-d', rviz_path],
         condition=IfCondition(LaunchConfiguration('rviz'))))
     return actions
 
@@ -65,9 +68,13 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'scenario', default_value='scenario_02_cross',
             description='Scenario name (in config/scenarios) or path to a .yaml'),
+        DeclareLaunchArgument(
+            'neighbor_source', default_value='',
+            description='ground_truth or shared; empty: the scenario\'s choice'),
         DeclareLaunchArgument('gui', default_value='true',
                               description='Open the Gazebo window'),
         DeclareLaunchArgument('rviz', default_value='true',
                               description='Open RViz'),
+        SetParameter(name='use_sim_time', value=True),   # every node follows Gazebo's clock
         OpaqueFunction(function=launch_setup),
     ])

@@ -1,0 +1,15 @@
+# REAL ROBOTS, first test: one burger drives to a goal on the real room's map.
+# Coordinates (m, rad) are in the map frame, whose origin is where the robot
+# stood when the room was mapped (real_mapping.launch.py): mark that spot and
+# the +x direction on the floor, and start the robot there.
+# ADJUST the goal to your room: it must be a free spot of the map.
+scenario:
+  name: real_one
+  neighbor_source: shared       # real robots always share poses (robot.launch.py)
+  map: real_room.yaml           # made with: real_mapping.launch.py, then save_map real_one
+
+  robots:
+    - name: tb3_1
+      controller: mpc               # mpc | orca
+      start: {x: 0.0, y: 0.0, yaw: 0.0}    # the origin mark, facing +x
+      goal: {x: 1.5, y: 0.0}

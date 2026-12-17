@@ -48,11 +48,11 @@ def main():
     from mr_bringup.sim import find_scenario
     scenario = load_scenario(find_scenario(sys.argv[1]))
     robot = mapping_robot(scenario)
-    base = os.path.join(source_maps_dir(), scenario.name)
+    name = (scenario.map_file or scenario.name).removesuffix('.yaml')   # the scenario's map
+    base = os.path.join(source_maps_dir(), name)
 
     # map_saver_cli takes one map from /map and writes base.pgm and base.yaml.
-    subprocess.run(['ros2', 'run', 'nav2_map_server', 'map_saver_cli', '-f', base,
-                    '--ros-args', '-p', 'use_sim_time:=true'])
+    subprocess.run(['ros2', 'run', 'nav2_map_server', 'map_saver_cli', '-f', base])
     with open(base + '.yaml') as f:
         info = shift_origin(yaml.safe_load(f), robot.x, robot.y)
     with open(base + '.yaml', 'w') as f:

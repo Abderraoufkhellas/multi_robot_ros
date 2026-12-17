@@ -25,6 +25,7 @@ setup(
     entry_points={
         'console_scripts': [
             'ground_truth_neighbors = mr_perception.ground_truth_neighbors:main',
+            'shared_neighbors = mr_perception.shared_neighbors:main',
         ],
     },
 )

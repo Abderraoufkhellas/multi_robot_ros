@@ -16,11 +16,10 @@
 # sigma_hit values) and particles are redrawn in proportion to their score.
 # The particles gather around the true pose; their mean is the estimate.
 
+# Simulated or real time (use_sim_time) is set by the launch file for every node.
 # "/**/amcl" = the node named amcl in any namespace (/tb3_1/amcl, /tb3_2/amcl...).
 /**/amcl:
   ros__parameters:
-    use_sim_time: true
-
     # --- Motion model: how much the wheel odometry is trusted ---
     robot_model_type: "nav2_amcl::DifferentialMotionModel"
     alpha1: 0.2      # rotation noise caused by rotation

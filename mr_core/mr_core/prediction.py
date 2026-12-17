@@ -2,11 +2,21 @@
 Predicting where the neighbours will be (ported from the old sim's NeighborPredictor).
 """
 
+from dataclasses import replace
 from typing import List
 
 import numpy as np
 
 from mr_core.types import Neighbor
+
+
+def extrapolate(n: Neighbor, dt: float) -> Neighbor:
+    """
+    Where neighbour n is dt seconds after it was measured, if it kept its
+    velocity (straight line). Used to bring delayed data (network, lidar) up
+    to "now" before the controllers use it.
+    """
+    return replace(n, x=n.x + n.vx * dt, y=n.y + n.vy * dt)
 
 
 def predict(neighbors: List[Neighbor], steps: int, dt: float) -> List[np.ndarray]:

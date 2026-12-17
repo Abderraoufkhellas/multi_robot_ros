@@ -18,11 +18,11 @@
 # Set per robot by the launch file (mr_bringup/sim.py, planning_actions):
 # robot_base_frame and static_layer.map_topic, which contain the robot's name.
 #
+# Simulated or real time (use_sim_time) is set by the launch file for every node.
 # "/**/x" = the node named x in any namespace (tb3_1, tb3_2...).
 
 /**/planner_server:
   ros__parameters:
-    use_sim_time: true
     expected_planner_frequency: 1.0    # Hz; only a warning threshold
     planner_plugins: ["GridBased"]
     GridBased:
@@ -35,7 +35,6 @@
 
 /**/global_costmap:
   ros__parameters:
-    use_sim_time: true
     global_frame: map
     update_frequency: 1.0              # Hz; the map is static, no need for more
     publish_frequency: 1.0             # Hz; for RViz

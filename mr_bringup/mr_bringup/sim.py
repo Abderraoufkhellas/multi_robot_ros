@@ -9,7 +9,9 @@ Launch building blocks for Gazebo, shared by the launch files of mr_bringup.
 - control_actions: the local controller (MPC or ORCA) for one robot.
 
 The launch files only choose which blocks to use: sim_scenario.launch.py
-runs everything for every robot, slam_mapping.launch.py spawns one robot.
+runs everything for every robot, slam_mapping.launch.py spawns one robot,
+robot.launch.py runs one real robot's nodes on its Raspberry Pi. The Gazebo
+packages are only looked up by the Gazebo blocks: the robots don't have them.
 """
 
 import os
@@ -27,8 +29,6 @@ import yaml
 from mr_bringup.scenario import Robot, robot_sdf, Scenario, world_sdf
 
 BRINGUP = get_package_share_directory('mr_bringup')
-TB3_GAZEBO = get_package_share_directory('turtlebot3_gazebo')
-GAZEBO_ROS = get_package_share_directory('gazebo_ros')
 
 
 def find_scenario(value: str) -> str:
@@ -57,14 +57,15 @@ def world_path(scenario: Scenario, tmp: str) -> str:
 
 def gazebo_actions(world: str) -> list:
     """Gazebo server (physics and sensors), and its window if the 'gui' argument is true."""
+    gazebo_ros = get_package_share_directory('gazebo_ros')   # looked up here: not on the robots
     return [
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
-                os.path.join(GAZEBO_ROS, 'launch', 'gzserver.launch.py')),
+                os.path.join(gazebo_ros, 'launch', 'gzserver.launch.py')),
             launch_arguments={'world': world}.items()),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
-                os.path.join(GAZEBO_ROS, 'launch', 'gzclient.launch.py')),
+                os.path.join(gazebo_ros, 'launch', 'gzclient.launch.py')),
             condition=IfCondition(LaunchConfiguration('gui'))),
     ]
 
@@ -80,11 +81,12 @@ def robot_actions(robot: Robot, tmp: str) -> List[Node]:
       (tb3_1/base_footprint -> tb3_1/base_link -> tb3_1/base_scan ...).
     The map -> tb3_1/odom link comes from AMCL (or slam_toolbox while mapping).
     """
+    tb3_gazebo = get_package_share_directory('turtlebot3_gazebo')   # simulation only
     sdf_path = os.path.join(tmp, f'{robot.name}.sdf')
     with open(sdf_path, 'w') as f:
-        f.write(robot_sdf(os.path.join(TB3_GAZEBO, 'models', 'turtlebot3_burger', 'model.sdf'),
+        f.write(robot_sdf(os.path.join(tb3_gazebo, 'models', 'turtlebot3_burger', 'model.sdf'),
                           robot.name))
-    with open(os.path.join(TB3_GAZEBO, 'urdf', 'turtlebot3_burger.urdf')) as f:
+    with open(os.path.join(tb3_gazebo, 'urdf', 'turtlebot3_burger.urdf')) as f:
         urdf = f.read()
     return [
         Node(
@@ -97,8 +99,7 @@ def robot_actions(robot: Robot, tmp: str) -> List[Node]:
         Node(
             package='robot_state_publisher', executable='robot_state_publisher',
             namespace=robot.name, output='screen',
-            parameters=[{'use_sim_time': True, 'robot_description': urdf,
-                         'frame_prefix': f'{robot.name}/'}]),
+            parameters=[{'robot_description': urdf, 'frame_prefix': f'{robot.name}/'}]),
     ]
 
 
@@ -121,8 +122,7 @@ def localization_actions(robot: Robot, map_yaml: str) -> List[Node]:
         Node(
             package='nav2_map_server', executable='map_server',
             name='map_server', namespace=robot.name, output='screen',
-            parameters=[{'use_sim_time': True, 'yaml_filename': map_yaml,
-                         'frame_id': 'map'}]),
+            parameters=[{'yaml_filename': map_yaml, 'frame_id': 'map'}]),
         Node(
             package='nav2_amcl', executable='amcl',
             name='amcl', namespace=robot.name, output='screen',
@@ -138,8 +138,7 @@ def localization_actions(robot: Robot, map_yaml: str) -> List[Node]:
         Node(
             package='nav2_lifecycle_manager', executable='lifecycle_manager',
             name='lifecycle_manager_localization', namespace=robot.name, output='screen',
-            parameters=[{'use_sim_time': True, 'autostart': True,
-                         'node_names': ['map_server', 'amcl']}]),
+            parameters=[{'autostart': True, 'node_names': ['map_server', 'amcl']}]),
     ]
 
 
@@ -171,8 +170,7 @@ def planning_actions(robot: Robot, tmp: str) -> List[Node]:
         Node(
             package='nav2_lifecycle_manager', executable='lifecycle_manager',
             name='lifecycle_manager_planning', namespace=robot.name, output='screen',
-            parameters=[{'use_sim_time': True, 'autostart': True,
-                         'node_names': ['planner_server']}]),
+            parameters=[{'autostart': True, 'node_names': ['planner_server']}]),
     ]
 
 
@@ -191,18 +189,25 @@ def neighbor_source_actions(scenario: Scenario) -> List[Node]:
     """
     The nodes that fill /<robot>/neighbors, chosen by the scenario's
     neighbor_source. The controllers only read that topic, so a source can be
-    swapped without touching them. Only ground_truth exists so far (Gazebo's
-    true states, simulation only); lidar and shared will be added here.
+    swapped without touching them.
+    - ground_truth: one node, Gazebo's true states (simulation only).
+    - shared: one node per robot; the robots tell each other their poses.
+    - lidar: not written yet.
     """
+    if scenario.neighbor_source == 'shared':
+        return [Node(
+            package='mr_perception', executable='shared_neighbors',
+            name='shared_neighbors', namespace=r.name, output='screen',
+            on_exit=stop_if_dies(f'the shared-pose node of {r.name}'))
+            for r in scenario.robots]
     if scenario.neighbor_source != 'ground_truth':
         raise NotImplementedError(f'neighbor_source "{scenario.neighbor_source}" '
-                                  'is not written yet; use ground_truth')
+                                  'is not written yet; use ground_truth or shared')
     return [Node(
         package='mr_perception', executable='ground_truth_neighbors',
         name='ground_truth_neighbors', output='screen',
         on_exit=stop_if_dies('the neighbour source'),
-        parameters=[{'use_sim_time': True,
-                     'robots': [r.name for r in scenario.robots]}])]
+        parameters=[{'robots': [r.name for r in scenario.robots]}])]
 
 
 def control_actions(robot: Robot) -> List[Node]:

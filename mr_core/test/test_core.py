@@ -125,3 +125,9 @@ def test_mpc_keeps_clear_of_obstacle_points():
         closest = min(closest, min(math.dist((state.x, state.y), p) for p in post))
     assert closest > RADIUS
     assert math.dist((state.x, state.y), (1.5, 0.0)) < 0.15
+
+
+def test_extrapolate_moves_along_velocity():
+    from mr_core.prediction import extrapolate
+    n = extrapolate(Neighbor('a', 1.0, 2.0, vx=0.2, vy=-0.1, w=0.5), 0.5)
+    assert (n.x, n.y, n.vx, n.vy, n.w) == pytest.approx((1.1, 1.95, 0.2, -0.1, 0.5))

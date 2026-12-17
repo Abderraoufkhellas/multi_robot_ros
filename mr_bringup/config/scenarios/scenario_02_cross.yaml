@@ -3,7 +3,7 @@
 # Units: metres and radians. The room is centred on (0, 0).
 scenario:
   name: scenario_02_cross
-  neighbor_source: ground_truth # ground_truth (simulation only) | lidar, shared (not yet)
+  neighbor_source: shared # ground_truth (sim only) | shared | lidar (not yet)
   map: scenario_02_cross.yaml   # in mr_bringup/maps; made with slam_mapping.launch.py
 
   world:
@@ -17,22 +17,22 @@ scenario:
 
   robots:
     - name: tb3_1
-      controller: mpc               # mpc | orca
+      controller: orca               # mpc | orca
       start: {x: 2.0, y: 0.0, yaw: 3.1416}
-      goal: {x: -2.0, y: 0.0}
+      goal: {x: -1.0, y: -1.0}
     - name: tb3_2
-      controller: mpc               # mpc | orca
+      controller: orca               # mpc | orca
       start: {x: -1.0, y: 1.732, yaw: 5.236}
-      goal: {x: 1.0, y: -1.732}
+      goal: {x: 2.0, y: -1.732}
     - name: tb3_3
-      controller: mpc               # mpc | orca
+      controller: orca               # mpc | orca
       start: {x: -1.0, y: -1.732, yaw: 1.0472}
-      goal: {x: 1.0, y: 1.732}
+      goal: {x: 2.5, y: 1.732}
     - name: tb3_4
-      controller: mpc               # mpc | orca
+      controller: orca                   # mpc | orca
       start: {x: 1.0, y: 1.732, yaw: -1.0472}
-      goal: {x: -1.0, y: -1.732}
+      goal: {x: 0.0, y: -1.732}
     - name: tb3_5
-      controller: mpc               # mpc | orca
-      start: {x: -2.0, y: 1.732, yaw: -1.0472}
+      controller: orca               # mpc | orca
+      start: {x: -1.0, y: 0.732, yaw: -1.0472}
       goal: {x: -1.0, y: -1.232}
